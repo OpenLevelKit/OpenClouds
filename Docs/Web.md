@@ -13,12 +13,12 @@ The sample accepts only named scenes and tier choices. For a direct link to a vi
 
 ## Run a download locally
 
-Use the [prerelease files](https://github.com/OpenLevelKit/OpenClouds/releases/tag/v0.2.0-wasm.1) and the engine's local server. A file URL cannot supply the isolation and byte-range headers the engine needs.
+Use the [prerelease files](https://github.com/OpenLevelKit/OpenClouds/releases/tag/v0.2.0-wasm.2) and the engine's local server. A file URL cannot supply the isolation and byte-range headers the engine needs.
 
 ```powershell
-$zip = 'CloudLab-0.2.0-wasm.1-Shipping.zip'
+$zip = 'CloudLab-0.2.0-wasm.2-Shipping.zip'
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
-$pin = (Get-Content 'CloudLab-0.2.0-wasm.1-SHA256.txt' -Raw).Trim()
+$pin = (Get-Content 'CloudLab-0.2.0-wasm.2-SHA256.txt' -Raw).Trim()
 if ($pin -cne "$hash  $zip") { throw 'Checksum mismatch' }
 Expand-Archive -LiteralPath $zip -DestinationPath ./cloudlab-browser
 python "$env:UE_59_ROOT/Engine/Platforms/Wasm/Build/Tools/web/serve.py" --root ./cloudlab-browser/Wasm --bind 127.0.0.1
@@ -47,7 +47,7 @@ The wrapper checks engine manifests, the hosting plan, WebGPU browser scenes, ex
 The release sits on a versioned path with cross-origin isolation, correct MIME types, Brotli negotiation and byte ranges. Preserve the engine's notices. Keep storage private behind the static asset endpoint.
 
 ```powershell
-$url = 'https://play.openlevelkit.dev/cloudlab/v0.2.0-wasm.1/'
+$url = 'https://play.openlevelkit.dev/cloudlab/v0.2.0-wasm.2/'
 python Tools/check_wasm.py --engine $env:UE_59_ROOT --url $url --host-only
 python Tools/check_wasm.py --engine $env:UE_59_ROOT --url $url
 python Tools/check_wasm.py --engine $env:UE_59_ROOT --url $url --browser msedge
@@ -57,4 +57,4 @@ The host check runs Unreal Web Doctor with container hashing. The browser check 
 
 ## Release review
 
-Verify the external two-file folder immediately before upload. Tag the tested commit. Prepare a GitHub draft prerelease with title **CloudLab 0.2.0-wasm.1 for WebGPU**, [the reviewed notes](../.github/wasm-release.md) and the two files. Run **Publish Wasm prerelease** on main with the release ID, SHA-256 of the independent checksum file and publishing disabled. The workflow checks the draft, title, notes, downloads, tag, current main and test results. Review the successful dry run before enabling publication. Publish or deploy only with explicit authorization.
+Verify the external two-file folder immediately before upload. Tag the tested commit. Prepare a GitHub draft prerelease with title **CloudLab 0.2.0-wasm.2 for WebGPU**, [the reviewed notes](../.github/wasm-release.md) and the two files. Run **Publish Wasm prerelease** on main with the release ID, SHA-256 of the independent checksum file and publishing disabled. The workflow checks the draft, title, notes, downloads, tag, current main and test results. Review the successful dry run before enabling publication. Publish or deploy only with explicit authorization.
