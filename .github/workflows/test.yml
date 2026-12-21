@@ -4,6 +4,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -17,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 Tools/tool_index.py
+      - run: python3 -m unittest discover -s Tests
+      - run: node --test Tests/launcher.test.mjs
       - name: Check forecasts with sanitizers
         env:
           CXX: ${{ matrix.cxx }}
@@ -34,3 +37,4 @@ jobs:
         with:
           persist-credentials: false
       - run: ./Tools/test.ps1
+      - run: ./Tests/verification.ps1
