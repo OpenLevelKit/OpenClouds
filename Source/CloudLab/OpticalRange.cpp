@@ -20,6 +20,7 @@ struct FOpticalTest
     bool bLight;
     double Phase = 2;
     bool bBank = false;
+    bool bDistant = false;
 };
 
 // Paired emissive targets in exactly the same pixels. Subtracting them removes
@@ -38,12 +39,26 @@ const FOpticalTest Cases[] =
     {TEXT("Bank1"),    Preset::CoastalFog,   2,true,2,true},
     {TEXT("Slant0"),   Preset::CoastalFog,  88,false,2,true},
     {TEXT("Slant1"),   Preset::CoastalFog,  88,true,2,true},
+    {TEXT("Long0"),    Preset::Clear,       1996,false,2,false,true},
+    {TEXT("Long1"),    Preset::Clear,       1996,true,2,false,true},
+    {TEXT("Shelf0"),   Preset::CoastalFog,  1996,false,2,false,true},
+    {TEXT("Shelf1"),   Preset::CoastalFog,  1996,true,2,false,true}
+};
+
+const FOpticalTest ProjectionCases[] =
+{
+    {TEXT("Cap0"),Preset::MarineLayer,1699.8,false,2,false,true},
+    {TEXT("Cap1"),Preset::MarineLayer,1699.8,true,2,false,true}
+};
+
+const FOpticalTest VolumeCases[] =
+{
     {TEXT("Isotropic"),Preset::MarineLayer, 60,false,0},
     {TEXT("Positive"), Preset::MarineLayer, 60,false,0.85},
     {TEXT("Negative"), Preset::MarineLayer, 60,false,-0.85}
 };
 
-void Targets(ACameraActor* Camera, bool bLit, bool bVisible)
+void Targets(ACameraActor* Camera, bool bLit, bool bVisible, bool bDistant)
 {
     auto* Mesh = Camera->FindComponentByClass<UProceduralMeshComponent>();
     if (!Mesh)
@@ -57,7 +72,10 @@ void Targets(ACameraActor* Camera, bool bLit, bool bVisible)
     }
     Mesh->SetVisibility(bVisible);
     if (!bVisible) return;
-    const double Ranges[] = {2,12,36,75,160,336.36292,670};
+    const double NearRanges[] = {2,12,36,75,160,336.36292,670};
+    const double FarRanges[] = {2500,4000,7000,10000,14000,20000,30000};
+    static_assert(UE_ARRAY_COUNT(NearRanges)==UE_ARRAY_COUNT(FarRanges));
+    const auto& Ranges = bDistant ? FarRanges : NearRanges;
     const double Tan = FMath::Tan(FMath::DegreesToRadians(0.5*Camera->GetCameraComponent()->FieldOfView));
     TArray<FVector> P, N;
     TArray<int32> I;
@@ -83,13 +101,16 @@ void ACloudLabMode::CaptureRange()
 {
     constexpr int32 Hold = 85;
     const int32 Index = (Frame-1)/Hold;
-    const int32 Count = UE_ARRAY_COUNT(Cases)-(Weather->UsesVolume()?0:3);
+    const TConstArrayView<FOpticalTest> Extra = Weather->UsesVolume()
+        ? MakeConstArrayView(VolumeCases) : MakeConstArrayView(ProjectionCases);
+    constexpr int32 Common = UE_ARRAY_COUNT(Cases);
+    const int32 Count = Common+Extra.Num();
     if (Index >= Count)
     {
         if (Frame%Hold==8) FPlatformMisc::RequestExit(false);
         return;
     }
-    const auto& Test = Cases[Index];
+    const auto& Test = Index<Common ? Cases[Index] : Extra[Index-Common];
     if (Frame%Hold==1)
     {
         const bool bPhase = Test.Phase<=1;
@@ -98,10 +119,25 @@ void ACloudLabMode::CaptureRange()
         Forecast.Liquid.Relief = 0;
         if (bPhase) Forecast.Liquid.PathGramsPerSquareMetre = 5;
         if (Test.bBank) Forecast.Liquid.FogBankRadiusMetres = 120;
+        // A telephoto camera resolves the sky immediately around the
+        // horizon. Use the far panels for shallow, long optical paths.
+        Camera->GetCameraComponent()->SetFieldOfView(Test.bDistant ? 1.5f : 82.f);
+        if (Test.bDistant)
+        {
+            // Moonlight keeps forward scatter and the bright target in range.
+            Forecast.StartHour = 0;
+            Forecast.Liquid.FogDepthMetres = 2000;
+            Forecast.Liquid.FogGramsPerCubicMetre = 0.5;
+            Forecast.Liquid.FogRadiusMicrons = 3;
+            Forecast.Liquid.BaseMetres = 200;
+            Forecast.Liquid.DepthMetres = 1500;
+            Forecast.Liquid.PathGramsPerSquareMetre = 600;
+            Forecast.Liquid.EffectiveRadiusMicrons = 3;
+        }
         const bool bSlant = Test.bBank && Test.Height>2;
         Camera->SetActorLocationAndRotation(FVector(0,0,Test.Height*100),FRotator(bSlant?-22.:0.,0,0));
         if (!Weather->SetForecast(Forecast,0)) UE_LOG(LogTemp,Fatal,TEXT("Invalid optical test."));
-        Targets(Camera,Test.bLight,!bPhase);
+        Targets(Camera,Test.bLight,!bPhase,Test.bDistant);
         if (bPhase)
         {
             Camera->SetActorRotation(Weather->SampleWeather(Camera->GetActorLocation()).SunDirection.Rotation());

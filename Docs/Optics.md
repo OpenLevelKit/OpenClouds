@@ -79,7 +79,32 @@ foreach ($mode in 'Volume','Projection','MobilePreview') {
 
 The tests cover fog at 2 m, clear air at 204 m above the same fog, and a uniform marine layer seen from 390 m. Two more pairs look horizontally and down at 22° through a bounded 120 m radius patch. The check computes an independent 2,000-step midpoint solution for the true direction of each panel. Set **Relief** to zero for this comparison. With relief enabled, the local water path intentionally changes around billows and clearings. A further native test keeps a thin layer, camera, illumination and exposure fixed. It compares the halo 10° to 18° from the sun under three phase settings. In the tested Unreal 5.9 build, positive PhaseG produces the forward lobe. The check catches an inverted convention without relying on the name of a parameter. Mobile Preview runs on desktop hardware.
 
-In the Unreal 5.9 checks for 0.2, the largest absolute transmission errors across the five target arrangements and seven distances were 0.007 for native volume, 0.006 for desktop projection and 0.008 for Windows mobile preview. At 336.36 m through uniform fog we recovered 0.043, 0.044 and 0.052 against 0.050. These are scene measurements after display quantization. They test how closely the render follows the chosen optics. The following sections test how closely those optics describe real clouds.
+In the Unreal 5.9 checks for 0.2, the largest absolute transmission errors across the five target arrangements and seven distances were 0.009 for native volume, 0.007 for desktop projection and 0.008 for Windows mobile preview. At 336.36 m through uniform fog all three measured 0.052 against 0.050. These are scene measurements after display quantization. They test how closely the render follows the chosen optics. The field comparison below tests how closely those optics describe real clouds.
+
+### See the horizon without bands
+
+![Three luminous targets with bright and dark streaks near the horizon](Views/HorizonBefore.webp)
+
+![The same targets through a smooth vertical fog gradient](Views/HorizonAfter.webp)
+
+These are lossless crops of the 14, 20 and 30 km targets in Mobile Preview. Both runs used the same chart and camera. The first used the [previous liquid material](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Tools/Shading/LiquidPath.hlsl). The second integrates the taper within the part of the ray that crosses it. The scene uses moonlight to avoid clipping the bright targets.
+
+Run `./Tools/capture.ps1 -Mode Projection -Optics` after building the editor. Repeat with **MobilePreview** and **Volume**. The telephoto test adds seven distances from 2.5 to 30 km at 1.5° horizontal field of view. It reads each of the central 64 rows separately and averages 32 pixels across each row. It compares paired targets to clear air at the same distances. Anti-aliasing and tone mapping are off for the optical chart so adjacent sight lines stay separate. This does not change the game camera.
+
+- **Fog** looks from 1,996 m through a 2,000 m layer with 0.5 g/m³ at the surface and a 3 µm radius.
+- **Cap** looks from 1,699.8 m through a layer from 200 to 1,700 m with 600 g/m² of water and a 3 µm radius. It tests the projected interval shader. The native volume has its own sampling grid.
+
+Largest absolute error in direct transmission, in percentage points, against an independent 512-step midpoint calculation per ray in [check_optics.py](../Tools/check_optics.py). The gate is two points per row. Each line includes 448 readings. The before and after captures used the same Unreal 5.9 desktop installation.
+
+| View | Target | Previous material | Revised material |
+| --- | --- | ---: | ---: |
+| Native | Fog | 24.59 | 1.26 |
+| Projection | Fog | 24.76 | 0.90 |
+| Projection | Cap | 31.39 | 0.94 |
+| Mobile Preview | Fog | 25.55 | 1.27 |
+| Mobile Preview | Cap | 50.43 | 1.08 |
+
+The inputs deliberately stress the numerical limits of a smooth game profile. This measures integration and image readback. It does not measure real sight distances, head-mounted displays or phone hardware. Crossing a textured layer, temporal filtering and camera exposure can all change what a player sees.
 
 ## Check against other clouds
 

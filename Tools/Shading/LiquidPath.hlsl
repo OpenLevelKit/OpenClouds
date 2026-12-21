@@ -1,6 +1,31 @@
 // A scene-depth-limited optical integral, composited only when a liquid layer is
 // enabled. Under the native renderer only ground fog is integrated here.
 // Camera and scene depth are centimetres. All subsequent distances are m.
+// Exact mean of the liquid profile along a straight interval. Use metres
+// above the origin for fog and layer depths above the base for the deck.
+// The second case also accepts a local top and peak for a textured deck.
+struct FOpenCloudsInterval
+{
+    float Mean(float2 z, float peak, float top, bool fog)
+    {
+        // Clipped fractions of the ray below the base, peak and top.
+        // For a level ray the endpoints give the same density, including
+        // on the boundaries. The minimum span just keeps division finite.
+        float span = max(abs(z.y-z.x),1.e-8);
+        float3 cuts = saturate((float3(0,peak,top)-min(z.x,z.y))/span);
+        // Integrate the cubic in distance down from the top. A difference
+        // of cumulative masses loses precision when both approach one.
+        float2 u = saturate((top-z)/(top-peak));
+        float m = 0.5*(u.x+u.y);
+        float r = 0.5*(u.x-u.y);
+        float taper = (cuts.z-cuts.y)*(m*m*(3-2*m)+r*r*(1-2*m));
+        if (fog) return cuts.y+taper;
+        float2 ramp = saturate(z/peak);
+        return ((cuts.y-cuts.x)*(ramp.x+ramp.y)+2*taper)/top;
+    }
+};
+FOpenCloudsInterval layerIntegral;
+
 float3 ray = normalize(-ToEye);
 float3 start = (CameraCm-OriginCm.xyz)*0.01;
 float metres = min(140000.0,0.01*max(0.0,Depth)*length(WorldCm-CameraCm)/max(1.0,EyeDepth));
@@ -27,12 +52,7 @@ float fogTau = 0;
 }
 else if (Mist.y>0)
 {
-    // Exact primitive for uniform surface fog with a smooth upper boundary.
-    float2 z = (start.z+float2(0,rise))/Mist.x;
-    float2 t = saturate((z-0.20)/0.80);
-    float2 primitive = min(z,0.2)+0.8*t*(1-t*t*(1-0.5*t));
-    float mean = abs(rise)<0.001*Mist.x ? 1-smoothstep(0.2,1,0.5*(z.x+z.y))
-        : saturate((primitive.y-primitive.x)*Mist.x/rise);
+    float mean = layerIntegral.Mean(start.z+float2(0,rise),0.2*Mist.x,Mist.x,true);
     fogTau = metres*mean*Mist.y;
 }
 
@@ -108,11 +128,9 @@ float3 scatter = 0;
             prevRipple = ruffle;
             prevT = s;
             if (i==0) continue;
-            // Piecewise linear normalized height and mean mass multiplier.
-            // Use the same mass primitive at both ends. The small-slope
-            // limit avoids cancellation along an almost horizontal tangent.
-            float dh = abs(hWater-first.x);
-            float density = dh<0.0004 ? ramp : abs(accumulated-first.z)/max(1.e-7,dh);
+            // Integrate across the sloping top, including short intervals
+            // that start or end outside the cloud.
+            float density = layerIntegral.Mean(float2(first.x,hWater),0.97-pad,1+pad,false);
             float delta = ds*Medium.z*0.5*(massFactor+first.y)*density;
             if (delta>=1.e-6)
             {
@@ -159,12 +177,8 @@ float3 scatter = 0;
         // for paths that barely graze the deck, avoiding quadrature drift.
         if (r==0)
         {
-            float2 z = saturate((start.z+float2(0,rise)-Medium.x)/Medium.y);
-            float2 x = max(0,(z-0.97)/0.03);
-            float2 sum = min(z,0.97)*min(z,0.97)/0.97+0.06*x*(1-x*x*(1-0.5*x));
-            float h = (z.x+z.y)*0.5;
-            float mean = abs(rise)<0.0002*Medium.y ? 2*min(h/0.97,1-smoothstep(0.97,1,h))
-                : max(0,(sum.y-sum.x)*Medium.y/rise);
+            float2 z = (start.z-Medium.x+float2(0,rise))/Medium.y;
+            float mean = layerIntegral.Mean(z,0.97,1,false);
             float exact = exp(-mean*metres*Medium.z);
             scatter = (through<0.99999 ? scatter/(1-through) : ambient)*(1-exact);
             through = exact;

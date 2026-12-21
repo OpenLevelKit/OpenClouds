@@ -74,7 +74,9 @@ if ($Meter) {
 }
 if ($Holdout) { $Render+='-CloudHoldout'; $Checks+='--holdout' }
 if ($Optics) {
-    $Render+=@('-CloudRange','-ExecCmds=ShowFlag.Tonemapper 0')
+    # The optical chart compares individual pixel rays to the analytic
+    # profile. Keep neighbouring rays and temporal filters out of the meter.
+    $Render+=@('-CloudRange','-ExecCmds=ShowFlag.Tonemapper 0,ShowFlag.AntiAliasing 0,r.ScreenPercentage 100')
     $Validator='check_optics.py'
 }
 if ($Split) {
