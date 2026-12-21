@@ -1,6 +1,6 @@
 # Choosing a cloud budget
 
-Match the camera and the weather before comparing renderers. The volume resolves a cloud from the inside and contributes to atmospheric lighting. The projection shades the sky with a 2D field and limits extra integration to the local storm. In the browser the projection is the only path.
+Match the camera and the weather before comparing renderers. The volume resolves a cloud from the inside and contributes to atmospheric lighting. The projection shades the sky with a 2D field and adds local integration for the storm, marine cloud deck and fog. In the browser the projection is the only path.
 
 | Native volume | Desktop projection |
 | --- | --- |
@@ -22,6 +22,91 @@ foreach ($mode in 'Balanced','Projection','Economy','High') {
 ```
 
 The fixed camera suite checks 22 frames per mode at 1920 × 1080. [The comparator](../Tools/check_capture.py) checks the ordered state log, renderer, exposure and image changes between matched times or treatments. The Windows mobile preview uses D3D11 with ES3.1 feature level. Use the [WebGPU tests](Web.md) for the compiled game. A passing difference test alone says little about artistic quality.
+
+## Inspect a cloud crossing
+
+Use the same editor build in each mode. These checks use the default sample quality. Flight tests 27 poses, holds, lighting changes and airfield views, including four checks of an [observed clearing](Visibility.md). [Optics](Optics.md) measures target contrast. Split starts two local players in the same place, changes each player’s exposure, moves one outside the storm and returns to a single view.
+
+```powershell
+foreach ($mode in 'Volume','Projection','MobilePreview') {
+    ./Tools/capture.ps1 -Mode $mode -Flight
+    ./Tools/capture.ps1 -Mode $mode -FlightLap
+    ./Tools/capture.ps1 -Mode $mode -Optics
+    ./Tools/capture.ps1 -Mode $mode -Split
+}
+./Tools/capture.ps1 -Mode Volume -FlightSequence
+```
+
+**FlightLap** follows a complete descent and climb in daylight with normal quality settings. It runs through two more seconds after the 192 s route wraps. The 777 poses, spaced every quarter weather second, allow four engine frames per pose after warm-up. The check measures adjacent images during both crossings and around the seam. A pass measures continuous appearance at those poses. It cannot rule out flicker between them or guarantee a frame rate.
+
+The flight recording follows 143 to 192 weather seconds at solar hour 18.15. There are 361 poses, eight engine frames at each and 56 extra warm-up frames. [The checker](../Tools/check_flight.py) matches each reading to an independent altitude, liquid content and optical range calculation. It also flags abrupt changes between consecutive frames.
+
+For [the website film](https://openlevelkit.dev/plugins/openclouds/#flight), add **-CloseUp** to the last command. It uses a separate offscreen Unreal process with `r.VolumetricRenderTarget.Mode 1`, `r.VolumetricCloud.DistanceToSampleMaxCount 2` and `r.VolumetricCloud.SampleMinCount 8`. This spends more samples on nearby wisps and reduces grain at the top of the deck. Those settings apply only to the capture. They can increase rendering costs for the whole level. The plugin leaves the project's global settings alone.
+
+Try [Earth lighting](EarthLighting.md) on a native volume using `./Tools/capture.ps1 -Mode Volume -Flight -Earth`. Run `./Tools/capture.ps1 -Mode Volume -Meter` to check the HDR gray card before judging the displayed image.
+
+### Tune a native flight camera
+
+For an aircraft that actually enters the clouds, start with **Near** on Balanced. [Epic's quality modes](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-component-in-unreal-engine) support opaque intersections in modes 0 and 1. These profiles share the same cloud material and use the same sun, camera and density. They trade ray length and resolution against cost.
+
+| Profile | Render target mode | Distance to reach maximum samples | Minimum samples |
+| --- | ---: | ---: | ---: |
+| Engine settings in this test | 0 | 15 km | 2 |
+| Near | 0 | 2 km | 8 |
+| CloseUp | 1 | 2 km | 8 |
+
+To fly the native sample with **Near**, run these commands from a built CloudLab checkout on Windows. Switch to `$profiles.CloseUp` to compare. Omit the last argument to restore the usual settings in a new process.
+
+```powershell
+$ue = & ./Tools/engine.ps1
+$profiles = Get-Content ./Tools/flight_profiles.json -Raw | ConvertFrom-Json
+& "$ue/Engine/Binaries/Win64/UnrealEditor.exe" (Resolve-Path CloudLab.uproject).Path -game -CloudFlight "-ExecCmds=$($profiles.Near)"
+```
+
+A large sample cap alone can leave a thin cloud close to the camera undersampled. Near uses more, shorter steps on short rays and keeps the lower trace resolution. CloseUp also raises trace resolution. Verify the GPU cost in each level before changing project settings. These console variables affect every view in the process. OpenClouds itself never sets them.
+
+```powershell
+./Tools/capture.ps1 -Mode Volume -Grain
+./Tools/capture.ps1 -Mode Volume -Grain -Near
+./Tools/capture.ps1 -Mode Volume -Grain -CloseUp
+./Tools/benchmark.ps1 -Flight -Mode Balanced -Pairs 3
+```
+
+In five static poses we held the cloud, camera and lighting still for 64 frames, then compared 16 consecutive frames. [The test](../Tools/check_grain.py) measures a 640 × 760 region to the left of the wing in a 1920 × 1080 capture. These values are mean frame-to-frame RMS luma changes on a 0–255 scale.
+
+| Weather time | Default | Near | CloseUp |
+| --- | ---: | ---: | ---: |
+| 0 s, above | 0.874 | 0.493 | 0.494 |
+| 33.5 s, descending | 0.756 | 0.517 | 0.614 |
+| 39 s | 0.689 | 0.533 | 0.718 |
+| 53.5 s, inside | 0.498 | 0.483 | 0.485 |
+| 159.25 s, climbing | 1.371 | 0.665 | 1.900 |
+
+Near gave the smallest changes at every pose. The gain was most visible while climbing out. The higher trace resolution of CloseUp can reveal more fine detail and shimmer. Neither measurement covers head motion, moving shadows or stereo views.
+
+| Engine settings | Near |
+| --- | --- |
+| ![Grain in a cloud wisp as the aircraft climbs](Views/EdgeDefault.webp) | ![The same view with more ray steps near the wing](Views/EdgeNear.webp) |
+
+The images are frame 16 of the climb hold. Click either image for a larger view. The numerical comparison used the original captures before resizing.
+
+### Native sampling cost
+
+We measured the same three cameras in three separate passes per profile, rotating the order. The [benchmark](../Tools/benchmark_clouds.py) checks the active console variables, cloud samples and camera height before accepting a run. Times are whole-scene milliseconds at 1920 × 1080 in a UE 5.9 development editor process on Windows, D3D12 SM6, without VSync. Each figure is the median of three runs. Each run retained the final 480 frames of 720. The range spans all three GPU medians.
+
+| Camera | Profile | GPU ms (range) | Frame median | Frame p95 | Frame mean |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Above, 850 m | Engine | 2.04 (2.02–2.05) | 2.24 | 3.19 | 2.34 |
+| | Near | 2.93 (2.88–2.93) | 2.63 | 5.71 | 3.14 |
+| | CloseUp | 3.13 (3.03–3.14) | 2.35 | 4.85 | 3.44 |
+| Crest, 638 m | Engine | 1.52 (1.49–1.52) | 1.93 | 2.60 | 1.99 |
+| | Near | 1.91 (1.91–1.91) | 2.13 | 2.92 | 2.22 |
+| | CloseUp | 1.96 (1.96–1.98) | 2.15 | 3.02 | 2.25 |
+| Inside, 390 m | Engine | 1.53 (1.52–1.55) | 1.92 | 2.57 | 2.00 |
+| | Near | 2.17 (2.13–2.18) | 2.40 | 3.41 | 2.48 |
+| | CloseUp | 2.65 (2.65–2.68) | 2.76 | 4.44 | 2.96 |
+
+Near cost about 0.40 to 0.88 ms more GPU time across these three views. Use differences **within** each set of runs. Even the same camera can give different timings in separate sessions. Editor overhead, queueing and the GPU clock can change while profiling.
 
 ## Follow a continuous storm
 
@@ -67,20 +152,50 @@ Start with Balanced for native desktop and measure on your target. Economy reduc
 
 The tower looks from a different altitude, so compare modes within a column. Editor CSV timers overlap and timings depend on the device, driver, scene and frame pacing. These data do not predict mobile, console or browser performance.
 
+## Flight and fog costs
+
+The [interleaved run](https://github.com/OpenLevelKit/OpenClouds/tree/7db56132b0fd9faf5e40c623802b8191891fae58) used the same desktop editor configuration and the original lighting. It predates the optional Earth setting. After warming materials, run `./Tools/benchmark.ps1 -Liquid -Mode Compare -Pairs 4`. The order of the cameras reverses on each pass and each mode takes each position once per camera.
+
+- **Above** is the start of the flight over the marine layer at 850 m. **Inside** is 53.5 weather seconds into the same route at 390.18 m. Both show the wing.
+- **Fog** sees the airstrip at 22 m through uniform surface fog. **Bank** uses the same camera with a moving patch at 750 seconds. The test checks that the camera is in its core.
+
+Times are milliseconds for the **whole scene**. Each figure takes the median of four processes, using the last 480 frames of each 720-frame capture. The GPU column includes the lowest and highest run medians. In total 64 processes contributed 30,720 steady frames.
+
+| Camera | Renderer | GPU ms (range) | Frame median | Frame p95 | Frame mean |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Above | Projection | 1.01 (0.97–1.03) | 3.21 | 5.90 | 3.62 |
+| Above | Economy | 0.96 (0.96–0.97) | 3.33 | 5.66 | 3.67 |
+| Above | Balanced | 4.58 (2.07–4.74) | 3.36 | 7.51 | 6.36 |
+| Above | High | 8.02 (7.75–8.35) | 3.32 | 8.12 | 10.58 |
+| Inside | Projection | 1.01 (0.98–1.01) | 3.00 | 5.85 | 3.48 |
+| Inside | Economy | 0.98 (0.96–0.98) | 3.13 | 5.85 | 3.63 |
+| Inside | Balanced | 2.15 (2.01–2.23) | 3.07 | 7.67 | 5.21 |
+| Inside | High | 5.57 (5.30–5.91) | 2.98 | 7.27 | 7.29 |
+| Fog | Projection | 0.95 (0.95–0.97) | 3.05 | 5.63 | 3.40 |
+| Fog | Economy | 1.05 (1.04–1.06) | 2.85 | 5.56 | 3.62 |
+| Fog | Balanced | 1.05 (1.03–1.08) | 2.92 | 6.34 | 3.66 |
+| Fog | High | 1.05 (1.05–1.07) | 2.89 | 6.15 | 3.69 |
+| Bank | Projection | 0.96 (0.95–0.96) | 2.79 | 5.43 | 3.29 |
+| Bank | Economy | 1.05 (1.05–1.05) | 2.92 | 5.67 | 3.61 |
+| Bank | Balanced | 1.06 (1.05–1.07) | 2.97 | 5.87 | 3.72 |
+| Bank | High | 1.06 (1.04–1.08) | 2.89 | 5.81 | 3.56 |
+
+The view from above is a costly case for ray-marched self-shadowing. Compare the appearance of the cloud top with Economy before trading detail for speed. The spread of the Balanced measurements above the deck was particularly wide. Unreal’s GPU timer and game frame intervals cover different work and frames can queue. Frame spikes affect the mean even when the median stays low. These numbers cannot isolate a pass or predict a frame rate on another device.
+
 ## What changes with quality
 
 The volume uses one cloud component, a 128³ procedural shape and detail texture, a 1024² weather texture, a conservative test for empty height bands and one approximate multiple-scattering octave. Economy uses cloud shadow maps. Balanced and High use ray-marched volume shadows. High raises view and reflection samples and enables per-sample atmospheric light transmittance. Assigning a fixed reflection cube can avoid continuous sky capture.
 
-The projection reuses the weather texture, estimates the lower cloud front, looks up the field towards the light for relief and integrates the local tower in at most 15 steps. Browser packaging excludes the 3D texture and all three desktop materials. The rain field uses a single mesh with a bounded number of quads. The vertex shader moves and recycles streaks. No actor or collision query is created per drop.
+The projection reuses the weather texture, estimates the lower cloud front, looks up the field towards the light for relief and integrates the local tower in at most 15 steps. Browser packaging excludes the 3D texture and all four desktop materials. The rain field uses a single mesh with a bounded number of quads. The vertex shader moves and recycles streaks. No actor or collision query is created per drop.
 
-| Quality | Maximum streak quads |
+| Quality | Maximum streak quads per local player |
 | --- | ---: |
 | Economy on either renderer | 1,024 |
 | Projection at Balanced or High | 2,048 |
 | Native Balanced | 4,096 |
 | Native High | 8,192 |
 
-Set observer exposure to zero to hide streaks. The cloud deck and distant precipitation remain. Optional shelter testing adds one visibility query during local rain. For shallow water, compare optical rings and physical deposits [separately](https://github.com/OpenLevelKit/OpenWater/blob/main/Docs/Rain.md).
+Set observer exposure to zero to hide streaks. The cloud deck and distant precipitation remain. Optional shelter testing adds one visibility query per exposed local player during rain. Extra fields are created when the local player roster changes and released on removal or clearing. For shallow water, compare optical rings and physical deposits [separately](https://github.com/OpenLevelKit/OpenWater/blob/main/Docs/Rain.md).
 
 ## Rebuild the original fields
 
@@ -94,4 +209,4 @@ $editor = "$ue/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
 & $editor $file -run=pythonscript "-script=$PWD/Tools/build_materials.py" -AllowCommandletRendering -RenderOffscreen -d3d12 -sm6 -unattended -NoP4 -nosound
 ```
 
-For shader-only work skip the texture bake and set `OPENCLOUDS_MATERIALS` locally to a comma-separated selection of `volume,beer,stars,projection,rain,terrain`. Rebuild all affected graphs. Inspect [the shader source](../Tools/Shading), rerun the captures and scan the changed assets for local paths and metadata. Keep raw CSVs, logs, intermediate files and private verification stages outside version control.
+For shader-only work skip the texture bake and set `OPENCLOUDS_MATERIALS` locally to a comma-separated selection of `volume,beer,stars,earth,projection,liquid,rain,terrain,airframe,meter`. Rebuild all affected graphs. Inspect [the shader source](../Tools/Shading), rerun the captures and scan the changed assets for local paths and metadata. Keep raw CSVs, logs, intermediate files and private verification stages outside version control.

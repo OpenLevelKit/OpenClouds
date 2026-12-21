@@ -1,5 +1,6 @@
 """Profile repeatable weather scenes and paired shelter views. Keep raw CSVs private."""
 import csv
+import json
 import math
 import os
 from pathlib import Path
@@ -53,6 +54,25 @@ def schedule(scenes, modes, pair):
             yield mode, scene
 
 
+def variants(choice, suite):
+    if suite == "flight" and choice != "Projection":
+        if choice not in MODES:
+            raise ValueError("Select a single quality tier")
+        commands = json.loads(Path(__file__).with_name("flight_profiles.json").read_text(encoding="utf-8"))
+        return {choice: (choice, []), **{
+            choice+label: (choice, ["-ExecCmds=" + command]) for label, command in commands.items()
+        }}
+    return {name: (name, []) for name in (MODES if choice == "Compare" else (choice,))}
+
+
+def check_commands(text, extra):
+    for arg in extra:
+        for command in arg.removeprefix("-ExecCmds=").split(","):
+            key, value = command.split()
+            if f'{key} = "{value}"' not in text:
+                raise ValueError("Flight sampling settings were not applied")
+
+
 def profile(editor, project, choice, pairs, suite):
     folder = project.parent / "Saved/Profiling"
     # Installed engines may place CSVs in the per-user engine folder.
@@ -64,14 +84,18 @@ def profile(editor, project, choice, pairs, suite):
     if suite == "liquid":
         options = {"above":["-CloudFlight"], "inside":["-CloudInterior"],
                    "fog":["-CloudFog"], "bank":["-CloudFog","-CloudBank"]}
-    modes = MODES if choice == "Compare" else (choice,)
+    if suite == "flight":
+        options = {"above":["-CloudFlight"], "crest":["-CloudCrest"], "inside":["-CloudInterior"]}
+    settings = variants(choice, suite)
+    modes = tuple(settings)
     runs = {(m, name): [] for m in modes for name in options}
     print(f"{choice} 1920x1080   frame p95 game render GPU mean-frame (ms)", flush=True)
     for pair in range(pairs):
         for mode, detail in schedule(tuple(options), modes, pair):
-            flags = ["-d3d12","-sm6"]
-            if mode != "Balanced":
-                flags.append("-Cloud"+mode)
+            quality, extra = settings[mode]
+            flags = ["-d3d12", "-sm6", *extra]
+            if quality != "Balanced":
+                flags.append("-Cloud"+quality)
             key = uuid.uuid4().hex
             out = folder / "Clouds" / key
             out.mkdir(parents=True)
@@ -84,18 +108,19 @@ def profile(editor, project, choice, pairs, suite):
             with (out/"console.log").open("wb") as console:
                 subprocess.run(command, stdout=console, stderr=subprocess.STDOUT, check=True, timeout=360)
             text = log.read_text(encoding="utf-8-sig", errors="replace")
+            check_commands(text, extra)
             new = re.findall(r"Writing CSV to file\s*:\s*([^\r\n]+?\.csv)", text)
             row = re.search(r"Sky study 1920 x 1080 / (\d+) streak budget / ([0-9.]+) mm/h / ([0-9.]+) m / ([0-9.]+) g/m3", text)
             if len(new) != 1 or not row or re.search(r"Error:|Fatal:|Failed to compile Material|Ensure condition", text):
                 raise ValueError("Check capture, resolution, material and weather")
-            expected = "projection" if mode == "Projection" else "volume"
+            expected = "projection" if quality == "Projection" else "volume"
             budget = {"Projection":2048,"Economy":1024,"Balanced":4096,"High":8192}
-            if (f"CloudLab renderer {expected}" not in text or int(row[1]) != budget[mode]
+            if (f"CloudLab renderer {expected}" not in text or int(row[1]) != budget[quality]
                     or float(row[2]) != (36 if detail == "rain" else 0)):
                 raise ValueError("Incorrect renderer, streak budget or rainfall")
-            if suite == "liquid":
+            if suite in ("liquid", "flight"):
                 height, mass = map(float, row.group(3, 4))
-                expected = {"above":(850, 0), "inside":(390.18, .2446), "fog":(22, .038), "bank":(22, .095)}
+                expected = {"above":(850, 0), "crest":(638.193, 0), "inside":(390.18, .2446), "fog":(22, .038), "bank":(22, .095)}
                 z, q = expected[detail]
                 if abs(height-z) > .02 or abs(mass-q) > .0002:
                     raise ValueError("Incorrect liquid column or camera")
@@ -116,6 +141,6 @@ def profile(editor, project, choice, pairs, suite):
 
 if __name__ == "__main__":
     editor, project, mode, pairs, *arg = sys.argv[1:]
-    if arg and arg not in (["liquid"], ["weather"]):
-        raise ValueError("Expected liquid or weather")
+    if arg and arg not in (["liquid"], ["flight"], ["weather"]):
+        raise ValueError("Expected liquid, flight or weather")
     profile(Path(editor), Path(project), mode, int(pairs), arg[0] if arg else "weather")

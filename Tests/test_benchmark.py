@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from Tools.benchmark_clouds import METRICS, MODES, schedule, summarize
+from Tools.benchmark_clouds import METRICS, MODES, check_commands, schedule, summarize, variants
 
 
 class Benchmark(unittest.TestCase):
@@ -18,6 +18,23 @@ class Benchmark(unittest.TestCase):
                 positions[key].add(j % len(MODES))
         self.assertTrue(all(len(slots) == 4 for slots in positions.values()))
         self.assertEqual(list(schedule(("fog",), ("Projection",), 3)), [("Projection", "fog")])
+
+    def test_sampling_is_opt_in(self):
+        controls = variants("Balanced", "flight")
+        self.assertEqual(controls["Balanced"], ("Balanced", []))
+        self.assertEqual(tuple(controls), ("Balanced", "BalancedNear", "BalancedCloseUp"))
+        for label, value in (("Near", 0), ("CloseUp", 1)):
+            quality, flags = controls["Balanced"+label]
+            self.assertEqual(quality, "Balanced")
+            self.assertIn(f"r.VolumetricRenderTarget.Mode {value}", flags[0])
+            self.assertIn("r.VolumetricCloud.DistanceToSampleMaxCount 2", flags[0])
+            log = (f'r.VolumetricRenderTarget.Mode = "{value}"\n'
+                   'r.VolumetricCloud.DistanceToSampleMaxCount = "2"\nr.VolumetricCloud.SampleMinCount = "8"')
+            check_commands(log, flags)
+            with self.assertRaises(ValueError):
+                check_commands(log.replace('"8"', '"2"'), flags)
+        self.assertEqual(variants("Projection", "flight"), {"Projection": ("Projection", [])})
+        self.assertTrue(all(not flags for _, flags in variants("Compare","liquid").values()))
 
     def test_steady_frames_only(self):
         with tempfile.TemporaryDirectory() as folder:
