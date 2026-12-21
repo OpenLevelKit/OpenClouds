@@ -1,25 +1,19 @@
 """Author OpenClouds materials with the UE 5.9 editor Python commandlet."""
 import os
 from pathlib import Path
+import sys
 import unreal as u
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cloud_shader import source
 
 assets = u.EditorAssetLibrary
 edit = u.MaterialEditingLibrary
 tools = u.AssetToolsHelpers.get_asset_tools()
 prop = u.MaterialProperty
 unlit = u.MaterialShadingModel.MSM_UNLIT
-root = Path(__file__).resolve().parent / 'Shading'
 registry = u.AssetRegistryHelpers.get_asset_registry()
 registry.scan_paths_synchronous(['/OpenClouds'], force_rescan=True)
-
-
-def source(name):
-    code = (root / (name + '.hlsl')).read_text(encoding='utf-8')
-    for block in ('Coverage', 'Cirrus', 'Celestial', 'Stars', 'Storm', 'Marine', 'FogBank'):
-        marker = '// @' + block
-        if marker in code:
-            code = code.replace(marker, source(block))
-    return code
 
 
 def wire(a, b, pin='', output=''):
