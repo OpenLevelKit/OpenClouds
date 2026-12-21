@@ -78,9 +78,35 @@ We also checked a possible explanation. The path to the sun crosses the middle o
 
 **Second season.** We kept the model, the clear-sky reference and the selection rules fixed. Of the 11–18 September profiles, 39 minutes on four days qualified. The correction reduced mean absolute error from 13.88 to 13.22 points, compared with 32.96 for direct light alone and 17.28 for constant half-brightness. Correlation was 0.55. The model was too bright by 9.49 points on average. Every offset exceeded 1 km. The ranking changed across seasons and the second sample is very small. Use this model to drive plausible relative changes in a game.
 
-**Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260) and [Basic and other measurements of radiation at station Cabauw (2024-09)](https://doi.org/10.1594/PANGAEA.973262), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. We acknowledge the Cabauw station, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
+**Another site and year.** We repeated the same test on the full month of August 2023 at [Lindenberg](Optics.md#check-against-other-clouds). We changed only the station inputs, calendar and coordinates. The 253 qualifying minutes covered 21 dates. Mean absolute error was 18.72 points with direct plus diffuse light, 50.53 with direct alone and 23.12 with constant half brightness. The model underestimated brightness by 6.98 points on average. Correlation was 0.54. There were 27 measured ratios above one. Only one minute lay at the centre of five uninterrupted minutes. The two sensors are nearby but their coordinates differ, and the offsets above ignore that separation.
 
-**Does the game actually show this light?** The [Unreal gray card study](EarthLighting.md#what-the-ground-station-saw) repeats both comparisons in the renderer with the original and adjusted diffuse light. It also checks how sensitive the result is to missing days.
+### How much does a minute matter?
+
+[BSRN archives one-minute statistics in UTC](https://bsrn.awi.de/faq/). We treat each label as the start of a minute and match the Cloudnet profiles centred at 15 and 45 seconds. As a sensitivity test we kept the clouds fixed and shifted only the ground readings. We used the same minutes in all three columns, dropping any minute without both neighbouring observations. Values are mean absolute errors of the reference column in percentage points.
+
+| Period | Minutes | Previous minute | Same minute | Next minute |
+| --- | ---: | ---: | ---: | ---: |
+| Cabauw, June | 206 | 19.45 | 18.08 | 17.32 |
+| Cabauw, September | 39 | 14.33 | 13.22 | 13.18 |
+| Lindenberg, August | 251 | 19.63 | 18.43 | 19.51 |
+
+At Cabauw in June the next reading scored better. At Lindenberg a shift in either direction hurt. Timing and cloud motion are two reasons to treat differences around a point with care. We kept the original pairing for all other tests.
+
+### Can a game use this as a sun detector?
+
+A single column can miss sunlight arriving through a break in the deck. We counted minutes when the column passed less than 1% of a direct beam yet measured direct sunlight on a horizontal surface exceeded 10% of estimated clear-sky global light. The observed numerator is the direct normal reading times the sine of solar elevation.
+
+| Period | Nearly opaque in the model | Of those, minutes above the observed threshold | Dates with a discrepancy |
+| --- | ---: | ---: | ---: |
+| Cabauw, June | 159 | 18 | 9 |
+| Cabauw, September | 34 | 0 | 0 |
+| Lindenberg, August | 195 | 40 | 12 |
+
+These thresholds make large disagreements easy to inspect. The two ratios have different denominators. [Pyrheliometers also admit light scattered close to the solar disk](https://amt.copernicus.org/articles/17/4041/2024/amt-17-4041-2024.html). The sample is selected and time-correlated. Use the column for smooth lighting responses. For example, fade caustics with the direct term while retaining diffuse fill. For gameplay that requires a hard visibility decision, also consider the geometry, breaks in the rendered clouds, and a short persistence threshold.
+
+**Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260) and [Basic and other measurements of radiation at station Cabauw (2024-09)](https://doi.org/10.1594/PANGAEA.973262), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. Wacker, Stefan (2026), [Basic measurements of radiation at station Lindenberg (2023-08)](https://doi.org/10.1594/PANGAEA.991440), Meteorologisches Observatorium Lindenberg – Richard-Aßmann-Observatorium, PANGAEA. We acknowledge the Cabauw and Lindenberg stations, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
+
+**Does the game actually show this light?** The [Unreal gray card study](EarthLighting.md#what-the-ground-station-saw) repeats the comparisons in the renderer with the original and adjusted diffuse light. It also checks how sensitive the result is to missing days.
 
 ## Reproduce the comparisons
 
@@ -97,9 +123,10 @@ python Tools/check_transport.py --cache $cache.FullName --fit
 python Tools/check_transport.py --cache $cache.FullName
 ```
 
-For the optional radiation experiment, obtain the June and September Cabauw tables directly from the linked research archive under its terms. Select tab-delimited UTF-8 and save it privately. Prepare both Cloudnet holdouts as described in [Optics](Optics.md) and use the same folder here.
+For the optional radiation experiment, obtain the June and September Cabauw tables and August Lindenberg table directly from the linked research archive under its terms. Select tab-delimited UTF-8 and keep the headers, station coordinates and dataset identifiers. Prepare the matching Cloudnet inputs as described in [Optics](Optics.md) and use the same folder here.
 
 ```powershell
 python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0624.tab')
 python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0924.tab') --autumn
+python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'lin0823.tab') --lindenberg
 ```

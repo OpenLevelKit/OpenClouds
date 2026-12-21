@@ -30,7 +30,7 @@ The [5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/un
 
 ## Flight and fog
 
-[Liquid optics](Optics.md) links the MASE and C-FOG observations to the model parameters. It also describes the ACTRIS Cloudnet profile tests and the visible targets in Unreal. [Scattering](Scattering.md) compares the angular distribution against a numerical droplet calculation and ground brightness against independent Cabauw BSRN observations. Use these tests to distinguish changes to density, light transport and the final display.
+[Liquid optics](Optics.md) links the MASE and C-FOG observations to the model parameters. It also describes the ACTRIS Cloudnet profile tests and the visible targets in Unreal. [Scattering](Scattering.md) compares the angular distribution against a numerical droplet calculation and ground brightness against independent BSRN observations at Cabauw and Lindenberg. Use these tests to distinguish changes to density, light transport and the final display.
 
 ## Public feature survey
 

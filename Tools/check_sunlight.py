@@ -1,4 +1,4 @@
-"""Independent comparison with surface irradiance at Cabauw, June or September 2024.
+"""Independent comparison with surface irradiance at Cabauw and Lindenberg.
 
 Use a local copy of the BSRN research data following the conditions in
 Docs/Scattering.md. The file is never redistributed with source or game builds.
@@ -7,61 +7,54 @@ import argparse
 import csv
 from collections import defaultdict
 from datetime import datetime
-from math import sin, cos, radians, pi, exp
 from pathlib import Path
 import subprocess
 
 import numpy as np
 
-from check_profiles import dates, root, sources, timed_profiles
-
-
-def sun_height(day, minute):
-    # NOAA fractional-year approximation at the centre of a UTC minute.
-    y = 2*pi/366 * (day.timetuple().tm_yday - 1 + ((minute+.5)/60 - 12)/24)
-    correction = 229.18*(.000075+.001868*cos(y)-.032077*sin(y)-.014615*cos(2*y)-.040849*sin(2*y))
-    dec = (.006918-.399912*cos(y)+.070257*sin(y)-.006758*cos(2*y)+.000907*sin(2*y)
-           -.002697*cos(3*y)+.00148*sin(3*y))
-    lat = radians(51.968)
-    hour_angle = radians((minute+.5+correction+4*4.928)/4-180)
-    return sin(lat)*sin(dec)+cos(lat)*cos(dec)*cos(hour_angle)
+from check_profiles import root, sources, timed_profiles
+from field_sites import PERIODS, field_period, ground_light, minute_sensitivity
 
 
 def irradiance(path, period):
-    accepted = dates(period)
-    # Knap (2024), PANGAEA.973260 and PANGAEA.973262, Cabauw BSRN. No observation used for fitting.
+    study = PERIODS[period]
+    accepted = study.dates()
+    # Knap (2024) and Wacker (2026). Only score after freezing the model.
+    header = []
     with path.open(encoding="utf-8-sig") as f:
         for line in f:
+            header.append(line)
             if line.startswith("Date/Time\t"):
                 break
         else:
             raise ValueError("Expected the PANGAEA tab-delimited download")
+        study.check_header("".join(header))
+        previous = None
         for row in csv.DictReader(f, fieldnames=line.rstrip().split("\t"), delimiter="\t"):
             stamp = datetime.fromisoformat(row["Date/Time"])
+            if stamp.second or stamp.microsecond or (previous is not None and stamp <= previous):
+                raise ValueError("Expected increasing whole-minute UTC stamps")
+            previous = stamp
             day = stamp.date()
             if (day.year, day.month) != (accepted[0].year, accepted[0].month):
-                raise ValueError("Check Cabauw measurement dates")
+                raise ValueError("Check station measurement dates")
             if day not in accepted:
                 continue
             minute = 60*stamp.hour+stamp.minute
-            mu = sun_height(day, minute)
-            if mu < .4:
-                continue
+            mu = study.sun_height(day, minute)
             try:
                 total, normal, diffuse = (float(row[k+" [W/m**2]"]) for k in ("SWD","DIR","DIF"))
             except ValueError:
                 continue
-            # Check the independent components against the global pyranometer.
-            if not (0 < total < 1500 and normal >= -5 and diffuse > 0 and
-                    abs(total - diffuse - mu*normal) <= max(20, .05*total)):
-                continue
-            clear = 1098*mu*exp(-.059/mu)  # Haurwitz. Keep measured ratios above one.
-            yield (day, minute), total/clear
+            ratios = ground_light(mu, total, normal, diffuse)
+            if ratios is not None:
+                yield (day, minute), ratios
 
 
 def compare(folder, path, program, period, render=False):
     sources(folder, False, period)
     measured = dict(irradiance(path, period))
+    sun_height = PERIODS[period].sun_height
     lines, times = [], []
     offsets = defaultdict(list)
     profiles = defaultdict(list)
@@ -96,7 +89,7 @@ def compare(folder, path, program, period, render=False):
             print(label, "no matching measurements")
             continue
         model, beam = np.array(list(rows.values())).T
-        obs = np.array([measured[k] for k in rows])
+        obs = np.array([measured[k].total for k in rows])
         err = model-obs
         print(label, len(rows), "minutes over", len({k[0] for k in rows}), "days")
         print("median observed / model", *np.round([np.median(obs), np.median(model)], 4),
@@ -107,13 +100,23 @@ def compare(folder, path, program, period, render=False):
               *np.round([err.mean(), abs(err).mean(), np.median(abs(err)),
                          abs(beam-obs).mean(), abs(.5-obs).mean(), np.corrcoef(model, obs)[0,1]],4))
 
+    count, errors = minute_sensitivity(paired, measured)
+    print("Common minutes", count, "MAE with ground shifted -1, 0, +1 min", *np.round(errors, 5))
+
+    # A stress test for using one vertical column to drive sun visibility.
+    # The finite-aperture instrument can include light scattered near the disk.
+    dark = [k for k in paired if paired[k][1] < .01]
+    sun = [k for k in dark if measured[k].direct > .10]
+    print("Model direct below 1%", len(dark), "minutes. Measured direct above 10% in", len(sun),
+          "on", len({k[0] for k in sun}), "dates")
+
     if render:
         from render_columns import day_sensitivity, field_results
         rows = field_results((sun_height(*key), profiles[key]) for key in paired)
         model, old, current = np.array(list(rows)).T
         reference = np.array([value[0] for value in paired.values()])
         np.testing.assert_allclose(model, reference, atol=1.e-6, rtol=0)
-        obs = np.array([measured[k] for k in paired])
+        obs = np.array([measured[k].total for k in paired])
         print("All paired minutes", len(current), "bias, mean abs, median abs, correlation (fractions)")
         for label, estimate in (("Column", model), ("Original card", old), ("Adjusted card", current)):
             diff = estimate-obs
@@ -127,9 +130,9 @@ def compare(folder, path, program, period, render=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("bsrn", type=Path, help="Local Cabauw BSRN table in tab-delimited UTF-8")
-    parser.add_argument("--autumn", action="store_true", help="Use 11–18 September instead of 8–30 June")
+    parser.add_argument("bsrn", type=Path, help="Local BSRN table in tab-delimited UTF-8")
+    field_period(parser, "holdout")
     parser.add_argument("--program", type=Path, default=root / "build/light.exe")
     parser.add_argument("--render", action="store_true", help="Also meter original and adjusted fill in UE")
     args = parser.parse_args()
-    compare(args.folder, args.bsrn, args.program, "autumn" if args.autumn else "holdout", args.render)
+    compare(args.folder, args.bsrn, args.program, args.period, args.render)

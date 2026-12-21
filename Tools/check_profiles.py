@@ -1,7 +1,6 @@
-"""Optional comparison against Cabauw ACTRIS Cloudnet retrievals. See Docs/Optics.md."""
+"""Optional comparison against ACTRIS Cloudnet retrievals in the Netherlands and Germany. See Docs/Optics.md."""
 import argparse
 import csv
-from datetime import date
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -10,28 +9,18 @@ import subprocess
 import h5py
 import numpy as np
 
+from field_sites import PERIODS, field_period
+
 root = Path(__file__).resolve().parents[1]
 
 
-# Use complete paired dates with non-volatile products and immutable manifests.
-PERIODS = {
-    'calibration': ('cabauw.tsv', 6, range(1, 8)),
-    'holdout': ('cabauw-holdout.tsv', 6, range(8, 31)),
-    'autumn': ('cabauw-autumn.tsv', 9, range(11, 19)),
-}
-
-
-def dates(period):
-    _, month, days = PERIODS[period]
-    return [date(2024, month, day) for day in days]
-
-
 def sources(folder, download, period):
-    path = 'Tests/' + PERIODS[period][0]
+    study = PERIODS[period]
+    path = 'Tests/' + study.manifest
     with (root / path).open(encoding='ascii') as stream:
         rows = list(csv.DictReader(stream, delimiter='\t'))
-    expected = [f'{day:%Y%m%d}_cabauw_{product}.nc'
-                for day in dates(period) for product in ('der', 'lwc-scaled-adiabatic')]
+    expected = [f'{day:%Y%m%d}_{study.site}_{product}.nc'
+                for day in study.dates() for product in ('der', 'lwc-scaled-adiabatic')]
     if sorted(row['filename'] for row in rows) != expected:
         raise ValueError('Check product list')
     for row in rows:
@@ -51,8 +40,9 @@ def sources(folder, download, period):
 
 
 def timed_profiles(folder, period):
-    for day in dates(period):
-        prefix = f'{day:%Y%m%d}_cabauw_'
+    study = PERIODS[period]
+    for day in study.dates():
+        prefix = f'{day:%Y%m%d}_{study.site}_'
         with (h5py.File(folder / (prefix + 'lwc-scaled-adiabatic.nc')) as water,
               h5py.File(folder / (prefix + 'der.nc')) as drops):
             for key in ('time', 'height'):
@@ -60,9 +50,21 @@ def timed_profiles(folder, period):
             # Use only a single continuous layer with >=5 consecutive reliable
             # bins. Reject partial columns, drizzle, ice and inconsistent tops.
             hours = water['time'][:].astype(float)
+            # Both paired profiles must be centred in their UTC half-minute.
+            if (water['time'].attrs['units'] != f'hours since {day} 00:00:00 +00:00'.encode() or
+                    not np.all((0 <= hours) & (hours < 24)) or not np.all(np.diff(hours)*3600 > 29) or
+                    not np.all(np.abs((hours*3600) % 30 - 15) < .01)):
+                raise ValueError('Check half-minute time grid and UTC date')
             ls, rs = water['lwc_retrieval_status'][:], drops['der_retrieval_status'][:]
             use = (ls == 1) & (rs == 1)
-            z = water['height'][:].astype(float)
+            # Use ground-relative geometry in the game. Cloudnet heights refer
+            # to mean sea level. Read the altitude from each same-site record.
+            if water['height'].attrs['long_name'] != b'Height above mean sea level':
+                raise ValueError('Expected sea-level gate centres')
+            altitude = np.broadcast_to(np.asarray(water['altitude'][()]), hours.shape)
+            if not np.all(np.isfinite(altitude)) or np.ptp(altitude) > .01:
+                raise ValueError('Expected a stationary instrument')
+            z = water['height'][:].astype(float) - float(altitude[0])
             w = water['lwc'][:].astype(float) * 1000
             p = water['lwp'][:].astype(float) * 1000
             radii = drops['der'][:].astype(float) * 1e6
@@ -118,10 +120,7 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('--program', type=Path, default=root / 'build/columns.exe')
     parser.add_argument('--download', action='store_true', help='Fetch missing files from ACTRIS Cloudnet')
-    choices = parser.add_mutually_exclusive_group()
-    choices.add_argument('--holdout', action='store_const', dest='period', const='holdout', help='8–30 June')
-    choices.add_argument('--autumn', action='store_const', dest='period', const='autumn', help='11–18 September')
-    parser.set_defaults(period='calibration')
+    field_period(parser, 'calibration')
     args = parser.parse_args()
     sources(args.folder.resolve(strict=True), args.download, args.period)
     score(list(profiles(args.folder, args.period)), args.program)

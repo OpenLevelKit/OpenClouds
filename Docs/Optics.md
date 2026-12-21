@@ -65,6 +65,8 @@ In the Unreal 5.9 checks for 0.2, the largest absolute transmission errors acros
 
 We compared the compiled C++ model with seven days of [ACTRIS Cloudnet](https://cloudnet.fmi.fi/) retrievals from Cabauw, Netherlands, 1–7 June 2024 UTC. The [manifest](../Tests/cabauw.tsv) credits the individual daily liquid water content and droplet effective radius products by persistent identifier and pins their checksums. Data products are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The measurements remain at the data provider. This repository contains our comparison code and derived summaries. See [CloudnetPy](https://doi.org/10.21105/joss.02123) for the retrieval methods.
 
+We acknowledge ACTRIS and the Finnish Meteorological Institute for the [Cloudnet data](https://cloudnet.fmi.fi/), the [Cabauw](https://cloudnet.fmi.fi/site/cabauw) and [Lindenberg](https://cloudnet.fmi.fi/site/lindenberg) observatories and ECMWF for IFS model data used in the retrievals. For all sites we subtract the instrument altitude from the reported heights above mean sea level before placing the cloud relative to the ground.
+
 The [comparison script](../Tools/check_profiles.py) pairs time and height arrays and requires at least five consecutive reliable bins in a single liquid layer. It uses only profiles with matching reliable radii, regular spacing, physical values and inputs in the plugin range. The reference sums extinction over each height bin using that bin's water content and effective radius. Both simulations receive the retrieved total water path. One holds radius at 9.2 µm across all profiles. The other uses the arithmetic mean of the valid radii in each profile.
 
 | Across 1,646 profiles and 21,888 bins | 10th percentile | Median | 90th percentile |
@@ -87,7 +89,18 @@ The vertical gap compares the fraction of optical thickness below each bin bound
 
 **Different season.** We repeated the unmodified test for 11–18 September 2024, the contiguous dates that had finalized paired products in the September query. The [autumn manifest](../Tests/cabauw-autumn.tsv) credits all 16 additional ACTRIS Cloudnet products. Across 262 profiles and 4,237 gates the median error was 2.660% with the retrieved mean radius and 17.643% at fixed radius. The median maximum vertical gap was 4.337 points. These are eight days at the same Dutch site. The [independent sunlight check](Scattering.md) is a more demanding test than recovering a column from its own inputs.
 
-To reproduce the comparison, use Python 3.10+ with NumPy and h5py, the Windows C++ tools and curl. Choose a new private folder outside the source tree. The download is optional and verifies all 14 public files. Omit `--download` to reuse verified inputs offline.
+**A different site.** We kept the profile shape, filters and code fixed for an entire month at [Lindenberg, Germany](https://cloudnet.fmi.fi/site/lindenberg), August 2023. We chose a month with paired, finalized daily products and a separate radiation record before calculating the errors. The [manifest](../Tests/lindenberg.tsv) pins all 62 files. The site is 104 m above sea level. The Cabauw instrument sits 1 m below sea level. These offsets affect placement above terrain but leave the water path and the normalized vertical comparison unchanged.
+
+| Across 3,247 Lindenberg profiles and 54,479 bins | 10th percentile | Median | 90th percentile |
+| --- | ---: | ---: | ---: |
+| Reference optical depth | 1.297 | 7.723 | 32.527 |
+| Absolute relative error at fixed radius | 21.650% | 41.987% | 56.479% |
+| Absolute relative error with mean radius | 0.851% | 3.665% | 6.987% |
+| Maximum vertical gap in cumulative optical depth | 3.623 points | 5.943 points | 9.689 points |
+
+Across the two sites the test used 7,100 columns. The small error with retrieved inputs measures how well a single radius and a vertical ramp can represent a selected liquid column. It says little about whether the game picked the right cloud. For a real level, compare the reference deck with nearby imagery and adjust the water path, droplet radius, coverage and lighting separately.
+
+To reproduce the comparison, use Python 3.10+ with NumPy and h5py, the Windows C++ tools and curl. Choose a new private folder outside the source tree. The optional downloader verifies the digest of every requested product against its manifest. Omit `--download` to reuse verified inputs offline.
 
 ```powershell
 . ./Tools/compiler.ps1
@@ -96,6 +109,7 @@ $folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath(
 python Tools/check_profiles.py $folder.FullName --download
 python Tools/check_profiles.py $folder.FullName --download --holdout
 python Tools/check_profiles.py $folder.FullName --download --autumn
+python Tools/check_profiles.py $folder.FullName --download --lindenberg
 ```
 
 For offline regressions, run `./Tools/test.ps1`. This checks the mass integral, independent numerical quadrature, range threshold, overlapping layers, horizontal and oblique rays, solar transmission and invalid settings. Use `./Tools/test_engine.ps1` and `./Tools/test_mcp.ps1` for world coordinates, editor calls and the transient preview.
