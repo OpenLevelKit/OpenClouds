@@ -26,6 +26,11 @@ public:
 private:
     UPROPERTY(Transient) TObjectPtr<AOpenCloudSky> Weather;
     UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
+    UPROPERTY(Transient) TObjectPtr<AActor> Plane;
+    bool bFlight = false;
+    bool bWing = true;
+    double HeldAltitude = -1;
+    FRotator Look = FRotator::ZeroRotator;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Terrain;
     FString Output;
     int32 Frame = 0;
@@ -35,7 +40,8 @@ private:
     bool bDragging = false;
     int32 Hover = -1;
     FVector2D Cursor = FVector2D::ZeroVector;
-    void Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView);
+    void Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView, bool Flying = false);
+    void FlightView();
     void AimCamera();
     void Setup(APlayerController* Player);
     void Input(APlayerController* Player, float Seconds);
@@ -43,6 +49,7 @@ private:
 #if WITH_EDITOR
     bool bRange = false;
     void CaptureRange();
+    void CaptureFlight(bool Sequence);
 #endif
 };
 

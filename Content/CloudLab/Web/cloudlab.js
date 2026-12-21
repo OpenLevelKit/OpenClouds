@@ -6,6 +6,8 @@
     ['rain', ['Under a downpour', '-CloudRain']],
     ['sunset', ['Golden hour', '-CloudSunset']],
     ['night', ['By moonlight', '-CloudNight']],
+    ['flight', ['Through the marine layer', '-CloudFlight']],
+    ['fog', ['Coastal fog', '-CloudFog']],
   ])
   const view = new URLSearchParams(location.search).get('scene')
   const [title, ...args] = views.get(view) ?? views.get('cumulus')

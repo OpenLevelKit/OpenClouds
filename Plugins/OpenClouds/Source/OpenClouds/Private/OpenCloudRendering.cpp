@@ -77,6 +77,15 @@ void AOpenCloudSky::UpdateWeather()
     {
         // Keep the bounding shell stationary during the full life cycle. Changing
         // the component bounds recreates a render proxy and disrupts temporal history.
+        // A 377 m stratocumulus layer with a mean free path of a few
+        // tens of metres needs shorter view and light steps than a storm.
+        // Only change this component. Leave renderer-wide settings alone.
+        const bool Low = Quality==EOpenCloudsQuality::Economy;
+        const bool High = Quality==EOpenCloudsQuality::High;
+        Clouds->SetViewSampleCountScale(Marine ? (Low ? 2.0f : High ? 8.f : 5.75f)
+                                                : (Low ? 0.64f : High ? 2.35f : 1.47f));
+        Clouds->SetShadowViewSampleCountScale(Marine ? (High ? 1.55f : 0.95f) : (High ? 1.08f : 0.54f));
+        Clouds->SetShadowTracingDistance(Marine ? float(FMath::Clamp(0.002*L.depth,0.35,3.0)) : 15.f);
         const double Base = Marine ? FMath::Max(0.,(L.base-0.10*L.depth*S.liquid.relief)*0.001)
             : (F.local || F.peak>0) ? 0.045 : D.baseKm;
         const double Top = Marine ? (L.base+(1+0.40*S.liquid.relief)*L.depth)*0.001 :

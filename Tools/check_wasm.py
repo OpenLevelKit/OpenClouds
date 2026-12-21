@@ -75,7 +75,8 @@ def check_host(engine, base):
 
 
 VIEWS = {"cumulus": [], "tower": ["-CloudTower"], "rain": ["-CloudRain"],
-         "sunset": ["-CloudSunset"], "night": ["-CloudNight"]}
+         "sunset": ["-CloudSunset"], "night": ["-CloudNight"],
+         "flight": ["-CloudFlight"], "fog": ["-CloudFog"]}
 SKY = (100, 45, 1820, 550)
 HILLS = (60, 565, 1860, 870)
 PANEL = (15, 910, 1900, 1065)
@@ -142,7 +143,7 @@ def exercise(page, base, scene, tier, shots):
 
     def button(index):
         scale = page.viewport_size["width"] / 1600
-        x = 30 + index * (1550 / 9) + 81
+        x = 30 + index * (1550 / 11) + 65
         page.mouse.click(round(x * scale), round(page.viewport_size["height"] - 40 * scale), delay=175)
         page.wait_for_timeout(420)
 
@@ -178,9 +179,40 @@ def exercise(page, base, scene, tier, shots):
         require(change(first, dusk, SKY) > 15, "Daylight did not change")
         button(4)
         require(brightness(snapshot("moonlight")) < brightness(first)*0.55, "Moonlight not darker")
-        button(8)
+        button(10)
         require(change(first, frame(), PANEL) > 15, "Cannot hide panel")
         key("h")
+    elif scene == "flight":
+        scrub(0.28)
+        inside = snapshot("inside")
+        require(change(first, inside, SKY) > 7, "No cloud entry")
+        button(7)
+        require(change(inside, snapshot("no-wing"), HILLS) > 2, "Cannot remove the wing")
+        button(7)
+        scrub(0.47)
+        low = snapshot("below")
+        button(9)
+        require(change(low, snapshot("fog-on"), HILLS) > 16, "No valley fog")
+        key("g")
+        scrub(0.28)
+        require(change(inside, snapshot("inside-repeat"), HILLS) < 2, "Flight did not replay")
+        page.keyboard.down("ArrowUp")
+        page.wait_for_timeout(2500)
+        page.keyboard.up("ArrowUp")
+        page.wait_for_timeout(450)
+        require(change(inside, snapshot("held"), SKY) > 6, "Altitude override did not clear the layer")
+        key("Home")
+        require(change(inside, snapshot("resumed"), HILLS) < 2, "Route did not resume")
+        button(8)
+        require(change(inside, frame(), SKY) > 8, "Cannot land")
+        key("f")
+        require(change(inside, frame(), SKY) > 6, "Cannot return to flight")
+    elif scene == "fog":
+        button(9)
+        clear = snapshot("fog-off")
+        require(change(first, clear, HILLS) > 7, "No change when clearing the ground fog")
+        key("g")
+        require(change(first, frame(), HILLS) < 3, "Fog did not return")
     elif scene == "rain":
         button(6)
         stopped = snapshot("paused")

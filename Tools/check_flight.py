@@ -1,0 +1,86 @@
+"""Test near geometry, visibility, playback and reference readings on the flight path."""
+from math import cos, log, pi
+from pathlib import Path
+import re
+import sys
+
+from PIL import Image, ImageChops, ImageStat
+
+from check_capture import require, check_renderer
+
+STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Inversion InCloud "
+          "InCloudClearView LowerCloud BelowDeck LowFog Return Breakout Ascending FogGround FogOff").split()
+
+
+def read_samples(text, sequence=False):
+    rows = re.findall(r"FlightSample (\w+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)", text)
+    expected = [f"Flight{i:03d}" for i in range(361)] if sequence else STILLS
+    require([row[0] for row in rows] == expected, "Incomplete flight")
+    readings = []
+    for i, (name, time, z, liquid, mor) in enumerate(rows):
+        t, height, lwc, distance = map(float, (time, z, liquid, mor))
+        ground = name in ("FogGround", "FogOff")
+        if sequence:
+            exact_time = 135 + 57*i/360
+            require(abs(t - exact_time) < .0006, "Out-of-order flight sample")
+            t = exact_time
+        altitude = 22 if ground else 460 + 390*cos(2*pi*t/192)
+        require(abs(altitude-height) < .009, f"Altitude at {name}")
+        h = (altitude-193)/377
+        x = min(1, max(0, (h - .97)/.03))
+        mass = 85.5/377*2*min(max(0, h/.97), 1-x*x*(3-2*x))
+        u = min(1, max(0, (altitude/120-.2)/.8))
+        fog = .038*(1-u*u*(3-2*u)) if name in ("LowFog", "FogGround") else 0
+        beta = 1.5*(mass/9.2+fog/6.4)
+        require(abs(mass+fog-lwc) < .00008, f"Liquid content at {name}")
+        require(abs((log(20)/beta if beta else 0)-distance) < max(.05, distance*.002), f"Range at {name}")
+        readings.append((name, t, height, lwc, distance))
+    return readings
+
+
+def image(folder, name):
+    with Image.open(folder / (name+".png")) as im:
+        require(im.size == (1920, 1080), f"Resolution at {name}")
+        return im.convert("RGB").resize((640, 360), Image.Resampling.LANCZOS)
+
+
+def change(a, b):
+    return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)/3
+
+
+def check(folder, mode, sequence):
+    log_text = (folder / "editor.log").read_text(encoding="utf-8", errors="replace")
+    check_renderer(log_text, mode)
+    samples = read_samples(log_text, sequence)
+    if sequence:
+        previous = None
+        transitions = []
+        for name, *_ in samples:
+            view = image(folder, name)
+            if previous is not None:
+                transitions.append(change(view, previous))
+            previous = view
+        print(f"Peak frame change {max(transitions):.3f}/255")
+        require(max(transitions) < 35, "Unexpected flash or cut during flight")
+        require(change(previous, image(folder, samples[0][0])) > 10, "No visible breakout")
+    else:
+        views = {name: image(folder, name) for name in STILLS}
+        for a, b, minimum in [
+            ("FlightHUD", "AboveDeck", 6), ("AboveDeck", "WithoutWing", 1),
+            ("InCloud", "InCloudClearView", 1), ("AboveDeck", "AboveSunset", 4),
+            ("BelowDeck", "LowFog", 2), ("FogGround", "FogOff", 10),
+            ("InCloud", "BelowDeck", 6), ("InCloud", "AboveDeck", 6)
+        ]:
+            delta = change(views[a], views[b])
+            print(f"{a} to {b} difference {delta:.2f}/255")
+            require(delta > minimum, f"Compare {a} and {b}")
+        def level(key):
+            return ImageStat.Stat(views[key].convert("L")).mean[0]
+        require(1 < level("AboveNight") < .7*level("AboveDeck"), "Night exposure")
+        require(35 < level("AboveDeck") < 238, "Flight exposure")
+        require(35 < level("InCloud") < 245, "Clipped cloud interior")
+    print(f"{mode} passed {len(samples)} flight views, camera readings and visibility checks")
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]), sys.argv[2], "--sequence" in sys.argv[3:])

@@ -281,9 +281,7 @@ void AOpenCloudSky::RefreshSky()
         VolumeMaterial = Instance(this,Low ? TEXT("/OpenClouds/Native/M_CloudBeer.M_CloudBeer") :
                                              TEXT("/OpenClouds/Native/M_CloudVolume.M_CloudVolume"));
         Clouds->SetMaterial(VolumeMaterial);
-        Clouds->SetViewSampleCountScale(Low ? 0.64f : (High ? 2.35f : 1.47f));
         Clouds->SetReflectionViewSampleCountScale(Low ? 0.1f : 0.22f);
-        Clouds->SetShadowViewSampleCountScale(High ? 1.08f : 0.54f);
         Clouds->SetStopTracingTransmittanceThreshold(High ? 0.005f : 0.018f);
         Clouds->SetSkyLightCloudBottomOcclusion(0.16f);
         Clouds->SetTracingStartMaxDistance(310);

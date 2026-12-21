@@ -130,7 +130,9 @@ void ACloudLabMode::Setup(APlayerController* Player)
     }
 #endif
     const auto Flag = [](const TCHAR* Name){ return FParse::Param(FCommandLine::Get(),Name); };
-    if (Flag(TEXT("CloudTower"))) Select(Preset::StormFront,990,14,true);
+    if (Flag(TEXT("CloudFlight"))) Select(Preset::MarineLayer,0,16.6,false,true);
+    else if (Flag(TEXT("CloudFog"))) Select(Preset::CoastalFog,0,16.6,false);
+    else if (Flag(TEXT("CloudTower"))) Select(Preset::StormFront,990,14,true);
     else if (Flag(TEXT("CloudRain"))) Select(Preset::StormFront,990,14,false);
     else if (Flag(TEXT("CloudSunset"))) Select(Preset::Cumulus,140,18.15,false);
     else if (Flag(TEXT("CloudNight"))) Select(Preset::Cumulus,130,0,false);
@@ -195,6 +197,9 @@ void ACloudLabMode::Capture()
 {
 #if WITH_EDITOR
     if (bRange) { CaptureRange(); return; }
+    static const bool bFlySequence = FParse::Param(FCommandLine::Get(),TEXT("CloudFlySequence"));
+    static const bool bFly = bFlySequence || FParse::Param(FCommandLine::Get(),TEXT("CloudFlightViews"));
+    if (bFly) { CaptureFlight(bFlySequence); return; }
     static const bool bSequence = FParse::Param(FCommandLine::Get(),TEXT("CloudSequence"));
     constexpr int32 Hold = 51;
     constexpr int32 Intervals = 240;

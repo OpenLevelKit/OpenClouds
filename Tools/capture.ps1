@@ -4,6 +4,8 @@ param(
     [ValidateSet('Volume','Projection','MobilePreview')][string]$Mode='Volume',
     [switch]$Sequence,
     [switch]$Optics,
+    [switch]$Flight,
+    [switch]$FlightSequence,
     [string]$EngineRoot=$env:UE_59_ROOT
 )
 $ErrorActionPreference='Stop'
@@ -23,6 +25,7 @@ if ($Mode -eq 'Projection') { $Render+='-CloudProjection' }
 if ($Mode -eq 'MobilePreview') {
     $Render=@('-d3d11','-FeatureLevelES31','-ini:Engine:[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=0,[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0,[SystemSettings]:r.ForceDebugViewModes=2,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
 }
+if ((@($Optics,$Flight,$FlightSequence,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
 $Checks=@()
 if ($Sequence) {
     $Render+='-CloudSequence'
@@ -30,9 +33,13 @@ if ($Sequence) {
 }
 $Validator='check_capture.py'
 if ($Optics) {
-    if ($Sequence) { throw 'Choose one capture set.' }
     $Render+=@('-CloudRange','-ExecCmds=ShowFlag.Tonemapper 0')
     $Validator='check_optics.py'
+}
+if ($Flight -or $FlightSequence) {
+    $Validator='check_flight.py'
+    if ($FlightSequence) { $Render+='-CloudFlySequence'; $Checks+='--sequence' }
+    else { $Render+='-CloudFlightViews' }
 }
 Write-Output "Private capture $Run"
 & "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File -game -windowed -ForceRes -ResX=1920 -ResY=1080 `

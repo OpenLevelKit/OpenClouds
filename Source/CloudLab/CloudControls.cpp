@@ -1,6 +1,7 @@
 #include "CloudLabMode.h"
 
 #include "Camera/CameraActor.h"
+#include "CloudRoute.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -14,12 +15,12 @@ constexpr double Margin = 30;
 constexpr double ScrubLeft = 263;
 constexpr double ScrubRight = ToolbarWidth-Margin;
 constexpr int32 SkyPresets = int32(OpenClouds::Profiles.size());
-constexpr int32 CloudButtons = 9;
+constexpr int32 CloudButtons = 11;
 constexpr double ButtonStep = (ToolbarWidth-2*Margin+10)/CloudButtons;
 constexpr double ButtonY = 90;
 constexpr double ButtonHeight = 48;
 const FKey Shortcuts[] = {EKeys::Left,EKeys::Right,EKeys::R,EKeys::B,EKeys::N,EKeys::T,EKeys::SpaceBar,
-                          EKeys::E,EKeys::H};
+                          EKeys::E,EKeys::F,EKeys::G,EKeys::H};
 static_assert(UE_ARRAY_COUNT(Shortcuts)==CloudButtons);
 int32 ButtonAt(double X, double Y)
 {
@@ -31,22 +32,33 @@ int32 ButtonAt(double X, double Y)
 
 void ACloudLabMode::AimCamera()
 {
-    if (bHighView)
+    if (Plane) Plane->SetActorHiddenInGame(!bFlight || !bWing);
+    if (bFlight)
+    {
+        Look = FRotator(CloudLab::EyePitch,CloudLab::EyeYaw,0);
+        FlightView();
+    }
+    else if (bHighView)
         Camera->SetActorLocationAndRotation(CloudLab::TowerEye,CloudLab::TowerView);
     else
     {
         const double Hour = Weather->SampleWeather(Weather->GetActorLocation()).SolarHour;
-        const FRotator Aim = (Hour<5 || Hour>20) ? FRotator(22,-177,0) :
+        const bool Fog = Weather->Forecast.Preset==EOpenCloudsPreset::CoastalFog;
+        const FRotator Aim = Fog ? FRotator(-7,-119,0) : (Hour<5 || Hour>20) ? FRotator(22,-177,0) :
                                (Hour>17 ? FRotator(13,-72,0) : FRotator(17,-119,0));
-        Camera->SetActorLocationAndRotation(FVector(0,0,7000),Aim);
+        Camera->SetActorLocationAndRotation(FVector(0,0,Fog?2200:7000),Aim);
     }
 }
 
-void ACloudLabMode::Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView)
+void ACloudLabMode::Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView, bool Flying)
 {
     FOpenCloudsForecast Settings;
     Settings.Preset = Type;
     Settings.StartHour = Hour;
+    bFlight = Flying;
+    bWing = true;
+    HeldAltitude = -1;
+    Weather->SetRate(Flying ? CloudLab::FlightRate : 14);
     Weather->SetForecast(Settings,Seconds);
     Weather->ObserverExposure = 1;
     Weather->bPaused = false;
@@ -79,7 +91,7 @@ void ACloudLabMode::Input(APlayerController* Player, float Seconds)
     int32 Action = Press ? Hover : -1;
     for (int32 I=0; I<CloudButtons; ++I)
         if (Hit(Shortcuts[I])) Action = I;
-    if (!bOverlay && Press && X<172 && Y>=ButtonY) { Action = 8; bDragging = false; }
+    if (!bOverlay && Press && X<172 && Y>=ButtonY) { Action = 10; bDragging = false; }
     if (!Held) bDragging = bScrubbing = false;
 
     auto F = Weather->Forecast;
@@ -101,7 +113,7 @@ void ACloudLabMode::Input(APlayerController* Player, float Seconds)
             F.StartHour = (Hour<5 || Hour>20) ? 15.5 : (Hour<17 ? 18.15 : 0);
             Weather->SetForecast(F,Weather->WeatherSeconds);
             bHighView = false;
-            AimCamera();
+            if (!bFlight) AimCamera();
             break;
         case 5:
             F.DaySeconds = F.DaySeconds>0 ? 0 : 1680;
@@ -111,24 +123,52 @@ void ACloudLabMode::Input(APlayerController* Player, float Seconds)
             Weather->bPaused = false;
             break;
         case 6: Weather->bPaused = !Weather->bPaused; break;
-        case 7: Weather->ObserverExposure = 1-Weather->ObserverExposure; break;
-        case 8: bOverlay = !bOverlay; break;
+        case 7:
+            if (bFlight) bWing = !bWing;
+            else Weather->ObserverExposure = 1-Weather->ObserverExposure;
+            break;
+        case 8:
+            Select(EOpenCloudsPreset::MarineLayer,0,Hour,false,!bFlight);
+            break;
+        case 9:
+            if (F.Preset==EOpenCloudsPreset::CoastalFog)
+            {
+                F.Preset = EOpenCloudsPreset::Clear;
+                F.Liquid.bSurfaceFog = false;
+            }
+            else F.Liquid.bSurfaceFog = !F.Liquid.bSurfaceFog;
+            Weather->SetForecast(F,Weather->WeatherSeconds);
+            break;
+        case 10: bOverlay = !bOverlay; break;
         default: break;
     }
     if (Hit(EKeys::V)) Weather->SetRenderer(Weather->UsesVolume()?EOpenCloudsRenderer::Projection :
                                            EOpenCloudsRenderer::Volume,Weather->Quality);
     if (Hit(EKeys::Q)) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality((int(Weather->Quality)+1)%3));
     const int32 Skip = Axis(EKeys::Up,EKeys::Down);
-    if (Skip) Weather->Seek(FMath::Clamp(Weather->WeatherSeconds+Seconds*270*Skip,0.,F.StormSeconds));
+    if (Skip && bFlight)
+    {
+        if (HeldAltitude<0) HeldAltitude = CloudLab::Fly(Weather->WeatherSeconds).Height;
+        HeldAltitude = FMath::Clamp(HeldAltitude+Seconds*146*Skip,70.,2600.);
+    }
+    if (Skip && !bFlight)
+        Weather->Seek(FMath::Clamp(Weather->WeatherSeconds+Seconds*270*Skip,0.,F.StormSeconds));
+    if (Hit(EKeys::Home) || bScrubbing) HeldAltitude = -1;
     if (bScrubbing)
-        Weather->Seek(FMath::Clamp((X-ScrubLeft)/(ScrubRight-ScrubLeft),0.,1.)*F.StormSeconds);
-    FRotator Aim = Camera->GetActorRotation();
+        Weather->Seek(FMath::Clamp((X-ScrubLeft)/(ScrubRight-ScrubLeft),0.,1.)*
+                      (bFlight ? CloudLab::LapSeconds-0.001 : F.StormSeconds));
+    FRotator Aim = bFlight ? Look : Camera->GetActorRotation();
     const FVector2D Now(X,Y);
     const auto Delta = bDragging && !Press ? Now-Cursor : FVector2D::ZeroVector;
     Cursor = Now;
     Aim.Yaw += 42*Seconds*Axis(EKeys::D,EKeys::A)-0.11*Delta.X;
-    Aim.Pitch = FMath::Clamp(Aim.Pitch+42*Seconds*Axis(EKeys::W,EKeys::S)+0.11*Delta.Y,-35.,89.);
-    Camera->SetActorRotation(Aim);
+    Aim.Pitch = FMath::Clamp(Aim.Pitch+42*Seconds*Axis(EKeys::W,EKeys::S)+0.11*Delta.Y,bFlight?-85.:-35.,89.);
+    if (bFlight)
+    {
+        Look = Aim;
+        FlightView();
+    }
+    else Camera->SetActorRotation(Aim);
 }
 
 void ACloudLabHUD::DrawHUD()
@@ -172,24 +212,37 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     Text(TEXT("CloudLab"),Margin,31,31,Accent);
     Text(Weather->UsesVolume() ? FString::Printf(TEXT("Volume  /  %s"),Tiers[int(Weather->Quality)]) :
          TEXT("Sky projection"),Margin,65,17,Muted);
-    Text(UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
-    Text(FString::Printf(TEXT("%02d:%02d       %.1f - %.1f km       %.1f mm/h"),
-        Minutes/60,Minutes%60,State.CloudBaseKm,State.CloudTopKm,State.RainMmPerHour),548,32,21,Muted);
-    const double Duration = Weather->Forecast.StormSeconds;
-    const double Fraction = FMath::Clamp(Weather->WeatherSeconds/Duration,0.,1.);
+    Text(bFlight ? TEXT("Deck flight") : UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
+    const bool Fog = State.Preset==EOpenCloudsPreset::CoastalFog || Weather->Forecast.Liquid.bSurfaceFog;
+    if (bFlight || Fog || State.Preset==EOpenCloudsPreset::MarineLayer)
+    {
+        const FString Range = State.LiquidOpticalRangeMetres>0 ?
+            FString::Printf(TEXT("%.0f m range"),State.LiquidOpticalRangeMetres) : TEXT("Clear");
+        Text(FString::Printf(TEXT("%02d:%02d     %.0f m %s    Reference   %.3f g/m3    %s"),
+            Minutes/60,Minutes%60,Camera->GetActorLocation().Z*.01,HeldAltitude>=0?TEXT("HOLD"):TEXT("ALT"),
+            State.LiquidGramsPerCubicMetre,*Range),500,32,20,Muted);
+    }
+    else
+        Text(FString::Printf(TEXT("%02d:%02d       %.1f - %.1f km       %.1f mm/h"),
+            Minutes/60,Minutes%60,State.CloudBaseKm,State.CloudTopKm,State.RainMmPerHour),548,32,21,Muted);
+    const double Duration = bFlight ? CloudLab::LapSeconds : Weather->Forecast.StormSeconds;
+    const double Fraction = bFlight ? FMath::Fmod(Weather->WeatherSeconds,Duration)/Duration :
+        FMath::Clamp(Weather->WeatherSeconds/Duration,0.,1.);
     const int32 Elapsed = int32(Fraction*Duration);
-    Text(FString::Printf(TEXT("%s     %02d:%02d / 30:00     Drag to seek"),
-        Weather->bPaused ? TEXT("Paused") : TEXT("14x"),Elapsed/60,Elapsed%60),1190,32,19,Accent);
+    Text(FString::Printf(TEXT("%s     %02d:%02d / %02d:%02d     Drag to seek"),
+        Weather->bPaused ? TEXT("Paused") : (bFlight ? TEXT("3x") : TEXT("14x")),
+        Elapsed/60,Elapsed%60,int32(Duration)/60,int32(Duration)%60),1190,32,19,Accent);
     Rect(ScrubLeft,60,ScrubRight-ScrubLeft,5,FLinearColor(FColor(49,76,95)));
     Rect(ScrubLeft,60,(ScrubRight-ScrubLeft)*Fraction,5,Accent);
     Rect(ScrubLeft+(ScrubRight-ScrubLeft)*Fraction-6,52,12,21,FLinearColor::White);
     const TCHAR* Labels[] = {TEXT("Previous"),TEXT("Next"),TEXT("Rain"),bHighView?TEXT("Valley"):TEXT("Tower"),
-        TEXT("Light"),TEXT("Day cycle"),Weather->bPaused?TEXT("Play"):TEXT("Pause"),TEXT("Shelter"),TEXT("Hide")};
+        TEXT("Light"),TEXT("Day cycle"),Weather->bPaused?TEXT("Play"):TEXT("Pause"),
+        bFlight ? TEXT("Wing") : TEXT("Shelter"),bFlight ? TEXT("Land") : TEXT("Flight"),TEXT("Fog"),TEXT("Hide")};
     for (int32 I=0; I<CloudButtons; ++I)
     {
         const bool Active = (I==2 && State.RainMmPerHour>0) || (I==3 && bHighView) ||
             (I==5 && Weather->Forecast.DaySeconds>0) || (I==6 && Weather->bPaused) ||
-            (I==7 && Weather->ObserverExposure==0);
+            (I==7 && (bFlight?bWing:Weather->ObserverExposure==0)) || (I==8 && bFlight) || (I==9 && Fog);
         const double Start = Margin+I*ButtonStep;
         Rect(Start,ButtonY,ButtonStep-10,ButtonHeight,Active ? Accent :
              FLinearColor(Hover==I ? FColor(53,88,115) : FColor(28,51,70)));

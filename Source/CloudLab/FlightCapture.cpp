@@ -1,0 +1,82 @@
+#include "CloudLabMode.h"
+
+#if WITH_EDITOR
+#include "Camera/CameraActor.h"
+#include "CloudRoute.h"
+#include "UnrealClient.h"
+
+namespace
+{
+using Preset = EOpenCloudsPreset;
+struct FView
+{
+    const TCHAR* Name;
+    double Seconds;
+    double Hour = 16.6;
+    bool bWing = true;
+    bool bFog = false;
+    bool bSurface = false;
+};
+
+const FView Views[] =
+{
+    {TEXT("FlightHUD"),0},
+    {TEXT("AboveDeck"),0},
+    {TEXT("WithoutWing"),0,16.6,false},
+    {TEXT("AboveSunset"),0,18.26},
+    {TEXT("AboveNight"),0,0},
+    {TEXT("Skimming"),31},
+    {TEXT("Inversion"),39},
+    {TEXT("InCloud"),53.5},
+    {TEXT("InCloudClearView"),53.5,16.6,false},
+    {TEXT("LowerCloud"),66},
+    {TEXT("BelowDeck"),91},
+    {TEXT("LowFog"),91,16.6,true,true},
+    {TEXT("Return"),129},
+    {TEXT("Breakout"),155},
+    {TEXT("Ascending"),172},
+    {TEXT("FogGround"),0,16.6,false,true,true},
+    {TEXT("FogOff"),0,16.6,false,false,true}
+};
+}
+
+void ACloudLabMode::CaptureFlight(bool Sequence)
+{
+    constexpr int32 Steps = 360;
+    const int32 Hold = Sequence ? 8 : 65;
+    const int32 Index = (Frame-1)/Hold;
+    const int32 Count = Sequence ? Steps+1 : UE_ARRAY_COUNT(Views);
+    if (Index >= Count)
+    {
+        if (Frame%Hold==6) FPlatformMisc::RequestExit(false);
+        return;
+    }
+    const FView Sample = Sequence ? FView{TEXT("Flight"),135.0+57.*Index/Steps,17.6} : Views[Index];
+    if (Frame%Hold==1)
+    {
+        if (!Sequence || Index==0)
+        {
+            Select(Sample.bSurface ? Preset::CoastalFog : Preset::MarineLayer,Sample.Seconds,Sample.Hour,
+                   false,!Sample.bSurface);
+            Weather->bPaused = true;
+            auto Input = Weather->Forecast;
+            if (Sample.bSurface && !Sample.bFog) Input.Preset = Preset::Clear;
+            Input.Liquid.bSurfaceFog = Sample.bFog;
+            Weather->SetForecast(Input,Sample.Seconds);
+            bWing = Sample.bWing;
+            bOverlay = !Sequence && Index==0;
+        }
+        else Weather->Seek(Sample.Seconds);
+        if (bFlight) FlightView();
+    }
+    if (Frame%Hold==0)
+    {
+        const FString Name = Sequence ? FString::Printf(TEXT("Flight%03d"),Index) : FString(Sample.Name);
+        const auto Location = Camera->GetActorLocation();
+        const auto State = Weather->SampleWeather(Location);
+        UE_LOG(LogTemp,Display,TEXT("FlightSample %s %.3f %.3f %.6f %.3f"),*Name,Sample.Seconds,
+               Location.Z*.01,State.LiquidGramsPerCubicMetre,State.LiquidOpticalRangeMetres);
+        FScreenshotRequest::RequestScreenshot(Output/Name+TEXT(".png"),false,false);
+    }
+}
+#endif

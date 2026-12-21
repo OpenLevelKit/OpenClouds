@@ -10,6 +10,7 @@ test('only known starting views can set game flags', () => {
   for (const [key, expected] of [
     ['cumulus', []], ['tower', ['-CloudTower']], ['rain', ['-CloudRain']],
     ['sunset', ['-CloudSunset']], ['night', ['-CloudNight']],
+    ['flight', ['-CloudFlight']], ['fog', ['-CloudFog']],
     ['rain%20-CloudTower', []], ['RAIN', []], ['constructor', []], ['unknown', []],
   ]) {
     const window = { ue: { shell: { register() {} } } }
