@@ -89,6 +89,59 @@ void SunAndClock()
     }
 }
 
+void MovingFog()
+{
+    Settings s;
+    s.sky = Preset::CoastalFog;
+    s.speed = 8;
+    s.heading = 0;
+    s.liquid.bankRadius = 120;
+    s.liquid.bankX = -120;
+    s.liquid.bankWind = .5;
+    const auto bank = At(s,30).liquid;
+    const double k = bank.fogExtinction;
+    assert(bank.bankX==0 && At(s,0).liquid.At(2).extinctionPerM==0);
+    assert(At(s,60).liquid.At(2).extinctionPerM==0);
+    assert(Near(bank.At(2,-60).extinctionPerM,k*.5625));
+    assert(Near(bank.At(2,120).extinctionPerM,0));
+    assert(Near(bank.OpticalDepth({-240,0,2},{240,0,2},480),k*120*16/15));
+    assert(bank.OpticalDepth({-240,120,2},{240,120,2},480)==0);
+    assert(Near(bank.OpticalDepth({0,0,-4},{0,0,300},304),k*76));
+    assert(bank.SunTransmission({150,0,0},{-.8,0,.6})<1);
+    assert(bank.SunTransmission({150,0,0},{.8,0,.6})==1);
+    assert(At(s,MaxSeconds).liquid.At(1).waterGramsM3==0);
+
+    // Independent, finely spaced midpoint integral over oblique segments,
+    // including a near-horizontal path and a crossing through both layers.
+    s.sky = Preset::MarineLayer;
+    s.liquid.surfaceFog = true;
+    s.liquid.baseMetres = 40;
+    const auto both = At(s,30).liquid;
+    for (double zEnd : {-100.,2.0000001,110.,285.,620.})
+    {
+        const MetrePoint a{-135,24,2}, b{105,-55,zEnd};
+        const double dz = b.z-a.z;
+        const double length = std::sqrt(240*240+79*79+dz*dz);
+        double integral = 0;
+        for (int i=0; i<50000; ++i)
+        {
+            const double t = (i+.5)/50000;
+            integral += both.At(2+dz*t,a.x+240*t,a.y-79*t).extinctionPerM;
+        }
+        const auto tau = both.OpticalDepth(a,b,length);
+        assert(Near(tau,integral*length/50000));
+        assert(Near(tau,both.OpticalDepth(b,a,length)));
+    }
+    s.liquid.bankWind = 1.1;
+    assert(!Valid(s));
+    s.liquid.bankWind = 0;
+    s.liquid.bankRadius = .2;
+    assert(!Valid(s));
+    s.liquid.bankRadius = 0;
+    s.liquid.bankY = std::numeric_limits<double>::infinity();
+    assert(!Valid(s));
+}
+
 void Optics()
 {
     Settings s;
@@ -243,6 +296,7 @@ int main()
     SunAndClock();
     Scattering();
     Optics();
+    MovingFog();
     Front();
     ProfilesAndInvalidInputs();
     std::cout << "Passed liquid optics, periodic texture, forecast, solar clock, local rain, replay and invalid input tests.\n";

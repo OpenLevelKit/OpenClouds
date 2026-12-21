@@ -204,6 +204,11 @@ inline bool Evaluate(const Settings& s, double seconds, Frame& out)
     if (s.sky==Preset::CoastalFog) f.deck.cover = 0;
     f.peak *= s.rainScale;
     f.wind = {dx*s.speed,dy*s.speed,0};
+    if (f.liquid.bankRadius>0)
+    {
+        f.liquid.bankX += f.wind.x*seconds*s.liquid.bankWind;
+        f.liquid.bankY += f.wind.y*seconds*s.liquid.bankWind;
+    }
     out = f;
     return true;
 }

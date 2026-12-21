@@ -213,6 +213,13 @@ def exercise(page, base, scene, tier, shots):
         require(change(first, clear, HILLS) > 7, "No change when clearing the ground fog")
         key("g")
         require(change(first, frame(), HILLS) < 3, "Fog did not return")
+        button(7)
+        scrub(750/1800)
+        centre = snapshot("bank")
+        scrub(0)
+        require(change(centre, snapshot("bank-clear"), HILLS) > 10, "Fog bank did not cross the runway")
+        scrub(750/1800)
+        require(change(centre, frame(), HILLS) < 1.5, "Moving fog did not replay")
     elif scene == "rain":
         button(6)
         stopped = snapshot("paused")

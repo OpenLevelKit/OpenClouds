@@ -19,6 +19,7 @@ struct FOpticalTest
     double Height;
     bool bLight;
     double Phase = 2;
+    bool bBank = false;
 };
 
 // Paired emissive targets in exactly the same pixels. Subtracting them removes
@@ -33,6 +34,10 @@ const FOpticalTest Cases[] =
     {TEXT("Above1"),   Preset::CoastalFog, 204,true},
     {TEXT("Marine0"),  Preset::MarineLayer,390,false},
     {TEXT("Marine1"),  Preset::MarineLayer,390,true},
+    {TEXT("Bank0"),    Preset::CoastalFog,   2,false,2,true},
+    {TEXT("Bank1"),    Preset::CoastalFog,   2,true,2,true},
+    {TEXT("Slant0"),   Preset::CoastalFog,  88,false,2,true},
+    {TEXT("Slant1"),   Preset::CoastalFog,  88,true,2,true},
     {TEXT("Isotropic"),Preset::MarineLayer, 60,false,0},
     {TEXT("Positive"), Preset::MarineLayer, 60,false,0.85},
     {TEXT("Negative"), Preset::MarineLayer, 60,false,-0.85}
@@ -92,7 +97,9 @@ void ACloudLabMode::CaptureRange()
         Forecast.Preset = Test.Type;
         Forecast.Liquid.Relief = 0;
         if (bPhase) Forecast.Liquid.PathGramsPerSquareMetre = 5;
-        Camera->SetActorLocationAndRotation(FVector(0,0,Test.Height*100),FRotator::ZeroRotator);
+        if (Test.bBank) Forecast.Liquid.FogBankRadiusMetres = 120;
+        const bool bSlant = Test.bBank && Test.Height>2;
+        Camera->SetActorLocationAndRotation(FVector(0,0,Test.Height*100),FRotator(bSlant?-22.:0.,0,0));
         if (!Weather->SetForecast(Forecast,0)) UE_LOG(LogTemp,Fatal,TEXT("Invalid optical test."));
         Targets(Camera,Test.bLight,!bPhase);
         if (bPhase)

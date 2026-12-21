@@ -107,7 +107,7 @@ struct OPENCLOUDS_API FOpenCloudsSample
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidOpticalRangeMetres = 0;
     /** Direct beam through liquid towards the sun. Zero when below the horizon. */
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidSunTransmission = 0;
-    /** Flux fractions for the entire liquid column at the weather origin.
+    /** Flux fractions for the vertical column at the sample XY, down to the sky datum.
      * These sum to one during the day and all vanish below the horizon. */
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double ColumnReflected = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double ColumnDirect = 0;
@@ -131,7 +131,7 @@ public:
                                 FVector PositionCm, double Exposure, FOpenCloudsSample& Sample);
 
     static FOpenCloudsPath EvaluateLiquidPath(const FOpenCloudsForecast& Input, FVector OriginCm,
-                                              FVector StartCm, FVector EndCm);
+                                              FVector StartCm, FVector EndCm, double Seconds = 0);
     /** Segment in world cm through the reference column. A pure query, independent of the camera. */
     UFUNCTION(BlueprintPure, Category="OpenClouds")
     FOpenCloudsPath SampleLiquidPath(FVector StartCm, FVector EndCm) const;

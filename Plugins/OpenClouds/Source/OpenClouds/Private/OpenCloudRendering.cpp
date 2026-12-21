@@ -144,6 +144,7 @@ void AOpenCloudSky::UpdateWeather()
         LiquidMaterial->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
         LiquidMaterial->SetVectorParameterValue(TEXT("Medium"),PortableDeck ? Medium : FLinearColor::Transparent);
         LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples));
+        LiquidMaterial->SetVectorParameterValue(TEXT("Bank"),Four(L.bankX,L.bankY,L.bankRadius));
         LiquidMaterial->SetVectorParameterValue(TEXT("Phase"),Phase(S.liquid.radiusMicrons));
         LiquidMaterial->SetVectorParameterValue(TEXT("FogPhase"),Phase(S.liquid.fogRadiusMicrons));
         LiquidMaterial->SetVectorParameterValue(TEXT("Transport"),Transport);

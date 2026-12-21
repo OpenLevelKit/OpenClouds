@@ -30,6 +30,8 @@ struct LiquidSettings
     double fogGramsM3 = 0.038;
     double fogRadiusMicrons = 6.4;
     double fogDepthMetres = 120;
+    // Radius zero is unbounded. A local bank follows a fraction of the wind.
+    double bankRadius = 0, bankX = 0, bankY = 0, bankWind = 0;
 
     bool Valid() const
     {
@@ -37,7 +39,9 @@ struct LiquidSettings
             pathGramsM2 >= 0 && pathGramsM2 <= 600 && pathGramsM2 <= 1.5*depthMetres &&
             radiusMicrons >= 3 && radiusMicrons <= 30 && relief >= 0 && relief <= 1 &&
             fogGramsM3 >= 0 && fogGramsM3 <= 0.5 && fogRadiusMicrons >= 3 && fogRadiusMicrons <= 30 &&
-            fogDepthMetres >= 10 && fogDepthMetres <= 2000;
+            fogDepthMetres >= 10 && fogDepthMetres <= 2000 &&
+            (bankRadius==0 || (bankRadius>=1 && bankRadius<=50000)) && bankWind>=0 && bankWind<=1 &&
+            std::abs(bankX)<=100000 && std::abs(bankY)<=100000;
     }
 };
 
@@ -49,6 +53,11 @@ struct LiquidPoint
     double OpticalRangeMetres() const { return extinctionPerM>0 ? LogTwenty/extinctionPerM : 0; }
 };
 
+struct MetrePoint
+{
+    double x, y, z;
+};
+
 struct LiquidColumn
 {
     // Stratiform liquid grows approximately linearly above base. A smooth
@@ -57,13 +66,15 @@ struct LiquidColumn
     static constexpr double FogShelf = 0.20;
     double base = 0, depth = 1, meanGramsM3 = 0, extinction = 0;
     double fogDepth = 1, fogGramsM3 = 0, fogExtinction = 0;
+    double bankRadius = 0, bankX = 0, bankY = 0;
 
     static LiquidColumn From(const LiquidSettings& s, bool hasDeck)
     {
         const double mass = hasDeck ? s.pathGramsM2/s.depthMetres : 0;
         const double fog = s.surfaceFog ? s.fogGramsM3 : 0;
         return {s.baseMetres, s.depthMetres, mass, LiquidExtinction(mass,s.radiusMicrons),
-                s.fogDepthMetres, fog, LiquidExtinction(fog,s.fogRadiusMicrons)};
+                s.fogDepthMetres, fog, LiquidExtinction(fog,s.fogRadiusMicrons),
+                s.bankRadius,s.bankX,s.bankY};
     }
 
     // Functions and exact antiderivatives in normalized height. Integrals of
@@ -91,39 +102,104 @@ struct LiquidColumn
             FogShelf+(1-FogShelf)*IntegratedFade((h-FogShelf)/(1-FogShelf));
     }
 
-    LiquidPoint At(double z) const
+    double FogWeight(double x, double y) const
+    {
+        if (bankRadius==0) return 1;
+        const double u = (x-bankX)/bankRadius, v = (y-bankY)/bankRadius;
+        const double weight = std::max(0.,1-u*u-v*v);
+        return weight*weight;
+    }
+
+    LiquidPoint At(double z, double x=0, double y=0) const
     {
         const double cloud = Layer((z-base)/depth);
-        const double fog = Fog(z/fogDepth);
+        const double fog = Fog(z/fogDepth)*FogWeight(x,y);
         return {meanGramsM3*cloud+fogGramsM3*fog, extinction*cloud+fogExtinction*fog};
     }
 
-    // Exact line integral in the reference column. A horizontal ray uses the
-    // continuous limit, also avoiding cancellation for tiny altitude changes.
+    // Fraction of the ray filled by fog at its peak density. Clip first to
+    // the cylindrical bank and then at the shelf and top of the fog. Each
+    // nonempty interval has a quartic horizontal taper times a cubic vertical
+    // profile. Four-point Gauss-Legendre quadrature integrates degree 7 exactly.
+    double BankMean(MetrePoint a, MetrePoint b) const
+    {
+        const double dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z;
+        const double r2 = bankRadius*bankRadius;
+        const double speed2 = dx*dx+dy*dy;
+        double lo=0, hi=1;
+        if (speed2>1.e-16)
+        {
+            const double ax = a.x-bankX, ay = a.y-bankY;
+            const double mid = -(dx*ax+dy*ay)/speed2;
+            const double u = ax+dx*mid, v = ay+dy*mid;
+            const double inside = r2-u*u-v*v;
+            if (inside<=0) return 0;
+            const double span = std::sqrt(inside/speed2);
+            lo = std::max(lo,mid-span);
+            hi = std::min(hi,mid+span);
+        }
+        if (dz>0) hi = std::min(hi,(fogDepth-a.z)/dz);
+        if (dz<0) lo = std::max(lo,(fogDepth-a.z)/dz);
+        if (hi<=lo) return 0;
+        const double split = dz==0 ? hi : std::clamp((fogDepth*FogShelf-a.z)/dz,lo,hi);
+        auto value = [&](double t)
+        {
+            return FogWeight(a.x+t*dx,a.y+t*dy)*Fog((a.z+t*dz)/fogDepth);
+        };
+        auto interval = [&](double left, double right)
+        {
+            if (left>=right) return 0.;
+            const double h = (right-left)*.5, c = (right+left)*.5;
+            const double u = .3399810435848563*h, v = .8611363115940526*h;
+            return h*(.6521451548625461*(value(c-u)+value(c+u))+
+                      .3478548451374539*(value(c-v)+value(c+v)));
+        };
+        return interval(lo,split)+interval(split,hi);
+    }
+
+    double OpticalDepth(MetrePoint a, MetrePoint b, double length) const
+    {
+        const double dz = b.z-a.z;
+        const bool level = std::abs(dz)<1.e-7;
+        const double mid = .5*(a.z+b.z);
+        const double cloud = level ? Layer((mid-base)/depth) :
+            (IntegratedLayer((b.z-base)/depth)-IntegratedLayer((a.z-base)/depth))*depth/dz;
+        double fog = 0;
+        if (fogExtinction>0)
+        {
+            fog = bankRadius>0 ? BankMean(a,b) : level ? Fog(mid/fogDepth) :
+                (IntegratedFog(b.z/fogDepth)-IntegratedFog(a.z/fogDepth))*fogDepth/dz;
+        }
+        return std::max(0.,length*(cloud*extinction+fog*fogExtinction));
+    }
+
+    // Convenience for a horizontally uniform column.
     double OpticalDepth(double z0, double z1, double length) const
     {
-        const double dz = z1-z0;
-        if (std::abs(dz)<1.e-7) return length*At((z0+z1)*0.5).extinctionPerM;
-        const double cloud = IntegratedLayer((z1-base)/depth)-IntegratedLayer((z0-base)/depth);
-        const double fog = IntegratedFog(z1/fogDepth)-IntegratedFog(z0/fogDepth);
-        return std::max(0.,length/dz*(cloud*depth*extinction+fog*fogDepth*fogExtinction));
+        return OpticalDepth({0,0,z0},{0,0,z1},length);
     }
     // Vertical column from the weather origin to space. With overlapping
     // layers, approximate them by an extinction-weighted asymmetry factor.
-    SlabLight ColumnLight(const LiquidSettings& s, double sunZ) const
+    SlabLight ColumnLight(const LiquidSettings& s, double sunZ, double x=0, double y=0) const
     {
         const double deckTau = extinction*depth;
-        const double fogTau = fogExtinction*fogDepth*IntegratedFog(1);
+        const double fogTau = fogExtinction*fogDepth*IntegratedFog(1)*FogWeight(x,y);
         const double tau = deckTau+fogTau;
         const double g = tau>0 ? (deckTau*LiquidPhase(s.radiusMicrons).MeanCosine() +
             fogTau*LiquidPhase(s.fogRadiusMicrons).MeanCosine())/tau : 0;
         return SolarBudget(tau,g,sunZ);
     }
+    double SunTransmission(MetrePoint p, MetrePoint sun) const
+    {
+        if (sun.z<=0) return 0;
+        const double top = std::max(base+depth,fogDepth);
+        if (p.z>=top) return 1;
+        const double length = (top-p.z)/sun.z;
+        return std::exp(-OpticalDepth(p,{p.x+length*sun.x,p.y+length*sun.y,top},length));
+    }
     double SunTransmission(double z, double sunZ) const
     {
-        if (sunZ<=0) return 0;
-        const double top = std::max(base+depth,fogDepth);
-        return z>=top ? 1 : std::exp(-OpticalDepth(z,top,(top-z)/sunZ));
+        return SunTransmission({0,0,z},{0,0,sunZ});
     }
 };
 } // namespace OpenClouds

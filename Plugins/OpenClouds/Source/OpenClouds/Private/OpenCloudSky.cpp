@@ -225,12 +225,13 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
     Sample.RainMmPerHour = F.RainBelow(P.X,P.Y,P.Z,Exposure);
     Sample.CellCentreCm = OriginCm+FVector(F.cellX,F.cellY,0)*1.e5;
     Sample.Lightning = F.flash;
-    const auto Liquid = F.liquid.At(P.Z*1000);
+    const OpenClouds::MetrePoint M{P.X*1000,P.Y*1000,P.Z*1000};
+    const auto Liquid = F.liquid.At(M.z,M.x,M.y);
     Sample.LiquidGramsPerCubicMetre = Liquid.waterGramsM3;
     Sample.LiquidExtinctionPerMetre = Liquid.extinctionPerM;
     Sample.LiquidOpticalRangeMetres = Liquid.OpticalRangeMetres();
-    Sample.LiquidSunTransmission = F.liquid.SunTransmission(P.Z*1000,F.sun.z);
-    const auto Light = F.liquid.ColumnLight(Input.Liquid.Settings(),F.sun.z);
+    Sample.LiquidSunTransmission = F.liquid.SunTransmission(M,{F.sun.x,F.sun.y,F.sun.z});
+    const auto Light = F.liquid.ColumnLight(Input.Liquid.Settings(),F.sun.z,M.x,M.y);
     Sample.ColumnReflected = Light.reflected;
     Sample.ColumnDirect = Light.direct;
     Sample.ColumnDiffuse = Light.diffuse;
@@ -238,15 +239,15 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
 }
 
 FOpenCloudsPath AOpenCloudSky::EvaluateLiquidPath(const FOpenCloudsForecast& Input, FVector OriginCm,
-                                                   FVector StartCm, FVector EndCm)
+                                                   FVector StartCm, FVector EndCm, double Seconds)
 {
     OpenClouds::Frame F;
     if (OriginCm.ContainsNaN() || StartCm.ContainsNaN() || EndCm.ContainsNaN() ||
-        !OpenClouds::Evaluate(Input.Settings(),0,F)) return {};
+        !OpenClouds::Evaluate(Input.Settings(),Seconds,F)) return {};
     const double Distance = FVector::Distance(StartCm,EndCm)*0.01;
-    const double Z0 = (StartCm.Z-OriginCm.Z)*0.01, Z1 = (EndCm.Z-OriginCm.Z)*0.01;
-    if (!FMath::IsFinite(Distance) || !FMath::IsFinite(Z0) || !FMath::IsFinite(Z1)) return {};
-    const double Tau = F.liquid.OpticalDepth(Z0,Z1,Distance);
+    const FVector A = (StartCm-OriginCm)*0.01, B = (EndCm-OriginCm)*0.01;
+    if (!FMath::IsFinite(Distance) || A.ContainsNaN() || B.ContainsNaN()) return {};
+    const double Tau = F.liquid.OpticalDepth({A.X,A.Y,A.Z},{B.X,B.Y,B.Z},Distance);
     if (!FMath::IsFinite(Tau)) return {};
     FOpenCloudsPath Result;
     Result.bValid = true;
@@ -260,7 +261,7 @@ FOpenCloudsPath AOpenCloudSky::EvaluateLiquidPath(const FOpenCloudsForecast& Inp
 
 FOpenCloudsPath AOpenCloudSky::SampleLiquidPath(FVector StartCm, FVector EndCm) const
 {
-    return EvaluateLiquidPath(Forecast,GetActorLocation(),StartCm,EndCm);
+    return EvaluateLiquidPath(Forecast,GetActorLocation(),StartCm,EndCm,WeatherSeconds);
 }
 
 FOpenCloudsSample AOpenCloudSky::SampleWeather(FVector WorldPositionCm, double Exposure) const

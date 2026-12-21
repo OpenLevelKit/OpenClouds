@@ -45,6 +45,7 @@ private:
     void Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView, bool Flying = false);
     void FlightView();
     void AirfieldView();
+    void SelectBank(double Seconds);
     void AimCamera();
     void Setup(APlayerController* Player);
     void Input(APlayerController* Player, float Seconds);

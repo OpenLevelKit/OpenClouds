@@ -68,6 +68,19 @@ void ACloudLabMode::Select(EOpenCloudsPreset Type, double Seconds, double Hour, 
     AimCamera();
 }
 
+void ACloudLabMode::SelectBank(double Seconds)
+{
+    const double Hour = Weather->SampleWeather(Camera->GetActorLocation()).SolarHour;
+    Select(EOpenCloudsPreset::CoastalFog,Seconds,Hour,false);
+    auto F = Weather->Forecast;
+    F.HeadingDegrees = 0;
+    F.Liquid.FogBankCentreMetres = FVector2D(-880,0);
+    F.Liquid.FogBankRadiusMetres = 260;
+    F.Liquid.FogGramsPerCubicMetre = .095;
+    F.Liquid.FogWindFraction = .075;
+    Weather->SetForecast(F,Seconds);
+}
+
 void ACloudLabMode::Input(APlayerController* Player, float Seconds)
 {
     auto Hit = [Player](FKey Key){ return Player->WasInputKeyJustPressed(Key); };
@@ -127,6 +140,11 @@ void ACloudLabMode::Input(APlayerController* Player, float Seconds)
         case 6: Weather->bPaused = !Weather->bPaused; break;
         case 7:
             if (bFlight) bWing = !bWing;
+            else if (bAirfield)
+            {
+                if (F.Liquid.FogBankRadiusMetres>0) Select(EOpenCloudsPreset::CoastalFog,0,Hour,false);
+                else SelectBank(650);
+            }
             else Weather->ObserverExposure = 1-Weather->ObserverExposure;
             break;
         case 8:
@@ -239,12 +257,13 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     Rect(ScrubLeft+(ScrubRight-ScrubLeft)*Fraction-6,52,12,21,FLinearColor::White);
     const TCHAR* Labels[] = {TEXT("Previous"),TEXT("Next"),TEXT("Rain"),bHighView?TEXT("Valley"):TEXT("Tower"),
         TEXT("Light"),TEXT("Day cycle"),Weather->bPaused?TEXT("Play"):TEXT("Pause"),
-        bFlight ? TEXT("Wing") : TEXT("Shelter"),bFlight ? TEXT("Land") : TEXT("Flight"),TEXT("Fog"),TEXT("Hide")};
+        bFlight ? TEXT("Wing") : bAirfield ? TEXT("Fog bank") : TEXT("Shelter"),bFlight ? TEXT("Land") : TEXT("Flight"),TEXT("Fog"),TEXT("Hide")};
     for (int32 I=0; I<CloudButtons; ++I)
     {
         const bool Active = (I==2 && State.RainMmPerHour>0) || (I==3 && bHighView) ||
             (I==5 && Weather->Forecast.DaySeconds>0) || (I==6 && Weather->bPaused) ||
-            (I==7 && (bFlight?bWing:Weather->ObserverExposure==0)) || (I==8 && bFlight) || (I==9 && Fog);
+            (I==7 && (bFlight ? bWing : bAirfield ? Weather->Forecast.Liquid.FogBankRadiusMetres>0 :
+                      Weather->ObserverExposure==0)) || (I==8 && bFlight) || (I==9 && Fog);
         const double Start = Margin+I*ButtonStep;
         Rect(Start,ButtonY,ButtonStep-10,ButtonHeight,Active ? Accent :
              FLinearColor(Hover==I ? FColor(53,88,115) : FColor(28,51,70)));

@@ -27,7 +27,7 @@ The largest error in mean cosine was 0.00040. These errors concern **single scat
 
 ## Direct, diffuse and reflected light
 
-The weather sample exposes `ColumnDirect`, `ColumnDiffuse` and `ColumnReflected`. They describe incoming sunlight split into direct downward, scattered downward and upward flux for the **entire reference column**, measured from the origin of the sky. They sum to one in daylight. All three are zero below the horizon. `LiquidSunTransmission` instead follows the direct ray from the **sample position**. An aircraft in clear air above a cloud has an unobstructed beam even when the ground below it is in shadow.
+The weather sample exposes `ColumnDirect`, `ColumnDiffuse` and `ColumnReflected`. They describe incoming sunlight split into direct downward, scattered downward and upward flux for the **entire reference column**, above the sky datum at the sample’s XY position. At a local fog bank this approximates a horizontally uniform column at the sampled weight. They sum to one in daylight. All three are zero below the horizon. `LiquidSunTransmission` instead follows the direct ray from the **sample position**. An aircraft in clear air above a cloud has an unobstructed beam even when the ground below it is in shadow.
 
 The estimate follows the conservative two-stream approximation in [Davis, Polonsky and Marshak, equation 5.24 and section 5.4.2.1](https://online.kitp.ucsb.edu/online/turbulence11/davis/pdf1/LSRv4_Chap5%2BToC.pdf#page=46). Let τ be vertical optical depth, g the extinction-weighted mean cosine and μ the sine of solar elevation. With a black lower boundary and δ-Eddington rescaling we use
 

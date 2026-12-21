@@ -32,10 +32,21 @@ struct OPENCLOUDS_API FOpenCloudsLiquid
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog", meta=(ClampMin="10",ClampMax="2000"))
     double FogDepthMetres = 120;
 
+    /** Horizontal radius in metres. Zero covers the entire landscape. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog", meta=(ClampMin="0",ClampMax="50000"))
+    double FogBankRadiusMetres = 0;
+    /** Centre at time zero in world XY metres relative to the sky origin. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog")
+    FVector2D FogBankCentreMetres = FVector2D::ZeroVector;
+    /** Advection speed as a fraction of the forecast wind. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog", meta=(ClampMin="0",ClampMax="1"))
+    double FogWindFraction = 0;
+
     OpenClouds::LiquidSettings Settings() const
     {
         return {BaseMetres, DepthMetres, PathGramsPerSquareMetre, EffectiveRadiusMicrons,
-                Relief, bSurfaceFog, FogGramsPerCubicMetre, FogRadiusMicrons, FogDepthMetres};
+                Relief, bSurfaceFog, FogGramsPerCubicMetre, FogRadiusMicrons, FogDepthMetres,
+                FogBankRadiusMetres, FogBankCentreMetres.X, FogBankCentreMetres.Y, FogWindFraction};
     }
 };
 

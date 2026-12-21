@@ -16,6 +16,7 @@ struct FView
     bool bWing = true;
     bool bFog = false;
     bool bSurface = false;
+    bool bBank = false;
 };
 
 const FView Views[] =
@@ -36,7 +37,10 @@ const FView Views[] =
     {TEXT("Breakout"),155},
     {TEXT("Ascending"),172},
     {TEXT("FogGround"),0,16.6,false,true,true},
-    {TEXT("FogOff"),0,16.6,false,false,true}
+    {TEXT("FogOff"),0,16.6,false,false,true},
+    {TEXT("BankBehind"),0,16.6,false,true,true,true},
+    {TEXT("BankCross"),750,16.6,false,true,true,true},
+    {TEXT("BankAhead"),1500,16.6,false,true,true,true}
 };
 }
 
@@ -58,6 +62,7 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
         {
             Select(Sample.bSurface ? Preset::CoastalFog : Preset::MarineLayer,Sample.Seconds,Sample.Hour,
                    false,!Sample.bSurface);
+            if (Sample.bBank) SelectBank(Sample.Seconds);
             Weather->bPaused = true;
             auto Input = Weather->Forecast;
             if (Sample.bSurface && !Sample.bFog) Input.Preset = Preset::Clear;

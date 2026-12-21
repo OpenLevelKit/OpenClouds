@@ -126,6 +126,12 @@ check(abs(sum(flux[k] for k in ("columnDirect", "columnDiffuse", "columnReflecte
       "whole-column solar budget")
 path = invoke("PlanCloudPath", forecast=fog, startCm=origin, endCm=dict(x=distance*100,y=0,z=0))
 check(abs(path["directTransmission"]-0.05)<1e-6 and path["bSurfaceFog"], "MOR threshold")
+bank = dict(preset="CoastalFog", headingDegrees=0, windMetresPerSecond=8,
+            liquid=dict(fogBankRadiusMetres=120, fogBankCentreMetres=dict(x=-120,y=0), fogWindFraction=0.5))
+def through(t):
+    return invoke("PlanCloudPath", forecast=bank, startCm=origin, endCm=dict(x=0,y=0,z=12000),
+                  seconds=t)["opticalDepth"]
+check(through(0)==0 and abs(through(30)-0.64125)<1.e-6 and through(60)==0, "moving fog path")
 invalid = dict(preset="MarineLayer", liquid=dict(effectiveRadiusMicrons=0))
 bad = call("call_tool", toolset_name="OpenCloudsEditor.OpenCloudsToolset", tool_name="PlanCloudPath",
            arguments=dict(forecast=invalid, startCm=origin, endCm=origin))

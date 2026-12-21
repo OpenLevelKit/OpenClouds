@@ -21,7 +21,11 @@ float2 glow = phase/(1+0.08*phase);
 float3 haze = lerp(night,float3(0.38,0.485,0.63),Sun.w)*(1-0.55*Sky.y);
 float3 fogSource = haze*0.64+illumination*(0.18+0.079*glow.y)*(1-0.45*Sky.y);
 float fogTau = 0;
-if (Mist.y>0)
+[branch] if (Mist.y>0 && Bank.z>0)
+{
+    // @FogBank
+}
+else if (Mist.y>0)
 {
     // Exact primitive for uniform surface fog with a smooth upper boundary.
     float2 z = (start.z+float2(0,rise))/Mist.x;

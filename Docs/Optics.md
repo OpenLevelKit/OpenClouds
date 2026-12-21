@@ -27,11 +27,19 @@ The [reference column](../Plugins/OpenClouds/Source/OpenClouds/Public/OpenClouds
 
 **A fog bank.** [Wang et al. (2021), C-FOG event C3, Table 1](https://doi.org/10.1007/s10546-021-00675-5) report 0.038 g/m³ and 6.4 µm. This gives 0.00890625 per metre and an estimated 336.36 m optical range. Those outputs are calculated from event means. Real fog varies over space and time. We choose a 120 m top for the sample. Liquid stays uniform up to 20% of that height and below the origin. A cubic curve fades it to zero at the top. The two liquid layers add extinction where they overlap.
 
+## Put a fog bank across a road, river or runway
+
+Set **Fog Bank Radius Metres** to zero for a uniform layer. To limit its horizontal extent, enter a radius from 1 to 50,000 m. Set **Fog Bank Centre Metres** to an XY offset from the sky origin. The same vertical profile applies within the bank. A smooth horizontal taper multiplies the liquid content by `max(0, 1 − distance² / radius²)²`. At half the radius the liquid content is 56.25% of its value on the centreline. The patch shape is an artistic control.
+
+**Fog Wind Fraction** moves the patch along the forecast wind in weather seconds. Zero keeps the centre fixed. The calculation uses elapsed time, so seeking works in either direction. CloudLab's coastal airstrip starts with uniform C-FOG conditions. Press **E** or choose **Fog bank** for a denser moving example with 0.095 g/m³ on axis, a 260 m radius and a 0.6 m/s drift. The centre passes the camera at 750 weather seconds. Drag the timeline beyond the crossing to see nearby lights reappear while the far end remains hidden.
+
+For a bank, a local optical range assumes the **current** extinction continues indefinitely. It cannot tell you when a ray exits the patch. Query the complete path for that. Each ray is clipped to the circle and split at the shelf and the fog top. Four-point Gauss–Legendre integration is exact in real arithmetic on each piece because the product of the vertical and horizontal tapers has degree at most seven. The full-screen pass uses at most two such intervals. The uniform layer uses the faster analytic integral.
+
 ## Query a path
 
 `SampleWeather` and `SampleAt` report local liquid content, extinction, optical range and the direct beam fraction towards the sun. Zero optical range is the sentinel for no finite liquid limit. The solar factor becomes zero below the horizon. For ground fog the result at 2 m is independent of the view height of the player.
 
-Call `SampleLiquidPath` on an Open Cloud Sky with two world positions in centimetres. Check `bValid`. A zero-length valid path transmits 100%. For a forecast without an actor, use the [PlanCloudPath editor tool](Automation.md) with endpoints relative to the proposed sky. These read-only calls work without GPU readback.
+Call `SampleLiquidPath` on an Open Cloud Sky with two world positions in centimetres. Check `bValid`. A zero-length valid path transmits 100%. For a forecast without an actor, use the [PlanCloudPath editor tool](Automation.md) with endpoints relative to the proposed sky and the same weather time for a moving patch. These read-only calls work without GPU readback.
 
 The queries integrate the **reference column** for the marine layer and surface fog. They exclude texture relief, artistic clouds including the storm preset, absorption by other gases, rain, solid objects and the player's exposure settings. A result of one can still mean a mountain blocks the view. Check `bMarineLayer` and `bSurfaceFog`. The result is useful for consistent gameplay cues such as fading distant markers. Use an engine trace too when geometry matters. This approximation is for entertainment.
 
@@ -47,7 +55,7 @@ foreach ($mode in 'Volume','Projection','MobilePreview') {
 
 [CloudLab's optical range](../Source/CloudLab/OpticalRange.cpp) renders pairs of black and luminous targets at 2, 12, 36, 75, 160, 336.36 and 670 m. Each measurement uses a 1920×1080 image with 82° horizontal field of view and 85 frames per view. The fixture omits terrain and landscape haze, disables the filmic tone curve and keeps the centre rays horizontal. [The image check](../Tools/check_optics.py) reverses display gamma, subtracts each pair to cancel light scattered into the path and compares the remaining signal against clear air at the same pixels. The tolerance is two percentage points of direct transmission. Changing depth conventions, units or visibility ordering can break the test even if the CPU result is correct.
 
-The tests cover fog at 2 m, clear air at 204 m above the same fog, and a uniform marine layer seen from 390 m. Set **Relief** to zero for this comparison. With relief enabled, the local water path intentionally changes around billows and clearings. A further native test keeps a thin layer, camera, illumination and exposure fixed. It compares the halo 10° to 18° from the sun under three phase settings. In the tested Unreal 5.9 build, positive PhaseG produces the forward lobe. The check catches an inverted convention without relying on the name of a parameter. Mobile Preview runs on desktop hardware.
+The tests cover fog at 2 m, clear air at 204 m above the same fog, and a uniform marine layer seen from 390 m. Two more pairs look horizontally and down at 22° through a bounded 120 m radius patch. The check computes an independent 2,000-step midpoint solution for the true direction of each panel. Set **Relief** to zero for this comparison. With relief enabled, the local water path intentionally changes around billows and clearings. A further native test keeps a thin layer, camera, illumination and exposure fixed. It compares the halo 10° to 18° from the sun under three phase settings. In the tested Unreal 5.9 build, positive PhaseG produces the forward lobe. The check catches an inverted convention without relying on the name of a parameter. Mobile Preview runs on desktop hardware.
 
 ## Check against other clouds
 

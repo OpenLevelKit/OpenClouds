@@ -15,7 +15,7 @@
     {
       "name": "PlanCloudPath",
       "access": "Read",
-      "description": "Read direct transmission between offsets in centimetres through the marine layer and fog. Check bValid."
+      "description": "Read direct transmission between offsets in centimetres through the marine layer and fog. Pass seconds for a moving bank. Check bValid."
     },
     {
       "name": "SampleClouds",

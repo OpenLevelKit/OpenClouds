@@ -15,7 +15,7 @@ registry.scan_paths_synchronous(['/OpenClouds'], force_rescan=True)
 
 def source(name):
     code = (root / (name + '.hlsl')).read_text(encoding='utf-8')
-    for block in ('Coverage', 'Cirrus', 'Celestial', 'Storm', 'Marine'):
+    for block in ('Coverage', 'Cirrus', 'Celestial', 'Storm', 'Marine', 'FogBank'):
         marker = '// @' + block
         if marker in code:
             code = code.replace(marker, source(block))
@@ -145,7 +145,7 @@ def liquid():
         Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1),Medium=g.vec('Medium',193,377,0,0),
         Mist=g.vec('Mist',120,0,16,0),Drift=g.vec('Drift',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0),
         Phase=g.vec('Phase',.99,.73,.49,0),FogPhase=g.vec('FogPhase',.986,.712,.479,0),
-        Transport=g.vec('Transport',0,0,0,0),
+        Transport=g.vec('Transport',0,0,0,0),Bank=g.vec('Bank',0,0,0,0),
         Wind=g.vec('Wind',1,0,0,0),Flow=g.vec('Flow',0,0,0,0),Field=g.texture('Field','Sky/T_Weather'))
     rgb = g.shader('Scattered light','return Beam.rgb;',Beam=integral)
     alpha = g.shader('Lost direct light','return Beam.a;',1,Beam=integral)

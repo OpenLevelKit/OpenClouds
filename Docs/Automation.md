@@ -6,7 +6,7 @@ OpenClouds is free MIT software. Copy the complete plugin folder into an Unreal 
 | --- | --- |
 | ListClouds | Read live skies and origin samples in Play or the current editor world. |
 | PlanClouds | Read a proposed forecast at an offset in centimetres, without creating an actor. |
-| PlanCloudPath | Read direct transmission between offsets in centimetres through the marine layer and fog. Check bValid. |
+| PlanCloudPath | Read direct transmission between offsets in centimetres through the marine layer and fog. Pass seconds for a moving bank. Check bValid. |
 | SampleClouds | Read an existing sky by Id at any time and world position in centimetres without seeking. |
 | PreviewClouds | Create a transient preview in an editor level with no placed OpenCloudSky, outside Play. |
 | ApplyClouds | Change the forecast and elapsed time on the specified editor actor outside Play. Placed actors support Undo. |
