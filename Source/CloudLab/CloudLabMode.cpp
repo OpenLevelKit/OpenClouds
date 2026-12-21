@@ -126,7 +126,7 @@ void ACloudLabMode::Setup(APlayerController* Player)
         int32 Width, Height;
         Player->GetViewportSize(Width,Height);
         UE_LOG(LogTemp,Display,TEXT("Sky study %d x %d / %d streak budget / %.1f mm/h"),Width,Height,
-            Weather->GetStreakBudget(),Weather->SampleWeather(Eye,Weather->ObserverExposure).RainMmPerHour);
+            Weather->GetStreakBudget(),Weather->SampleWeather(Camera->GetActorLocation(),Weather->ObserverExposure).RainMmPerHour);
     }
 #endif
     UE_LOG(LogTemp,Display,TEXT("CloudLab renderer %s"),Weather->UsesVolume()?TEXT("volume"):TEXT("projection"));
