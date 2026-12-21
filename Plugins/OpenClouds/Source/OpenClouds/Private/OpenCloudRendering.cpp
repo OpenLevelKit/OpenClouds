@@ -54,44 +54,80 @@ void AOpenCloudSky::UpdateWeather()
     const FVector Eye = Observer();
     // Recenter only after substantial travel to avoid a transform update every frame.
     if (FVector::DistSquared(Eye,SkyDome->GetComponentLocation())>FMath::Square(1000000.))
+    {
         SkyDome->SetWorldLocation(Eye);
+        LiquidShell->SetWorldLocation(Eye);
+    }
     const FVector Origin = GetActorLocation()*1.e-5;
     const FVector ViewKm = Eye*1.e-5-Origin;
     const double Shade = F.CloudShade(ViewKm.X,ViewKm.Y);
     UpdateLight(F,Shade);
-    SkyMaterial->SetVectorParameterValue(TEXT("Sun"),Four(F.sun.x,F.sun.y,F.sun.z,F.daylight));
-    SkyMaterial->SetVectorParameterValue(TEXT("Sky"),Four(F.twilight,Shade,F.hour*15*OpenClouds::Radians));
+    const FLinearColor Solar = Four(F.sun.x,F.sun.y,F.sun.z,F.daylight);
+    const FLinearColor Sky = Four(F.twilight,Shade,F.hour*15*OpenClouds::Radians);
+    SkyMaterial->SetVectorParameterValue(TEXT("Sun"),Solar);
+    SkyMaterial->SetVectorParameterValue(TEXT("Sky"),Sky);
+    const FVector Location = GetActorLocation();
+    const FLinearColor OriginCm = Four(Location.X,Location.Y,Location.Z);
+    const auto& L = F.liquid;
+    const bool Marine = L.extinction>0;
+    const FLinearColor Medium = Four(L.base,L.depth,L.extinction,S.liquid.relief);
     auto* M = bNative ? VolumeMaterial.Get() : SkyMaterial.Get();
     const auto& D = F.deck;
     if (bNative)
     {
         // Keep the bounding shell stationary during the full life cycle. Changing
         // the component bounds recreates a render proxy and disrupts temporal history.
-        const double Base = (F.local || F.peak>0) ? 0.045 : D.baseKm;
-        const double Top = F.local ? 1.26*S.altitudeScale + 11.50*S.depthScale : D.baseKm+D.depthKm;
+        const double Base = Marine ? FMath::Max(0.,(L.base-0.10*L.depth*S.liquid.relief)*0.001)
+            : (F.local || F.peak>0) ? 0.045 : D.baseKm;
+        const double Top = Marine ? (L.base+(1+0.40*S.liquid.relief)*L.depth)*0.001 :
+            F.local ? 1.26*S.altitudeScale + 11.50*S.depthScale : D.baseKm+D.depthKm;
         const float Span = float(FMath::Max(Top,F.veil>0 ? 8.7 : 0.)-Base);
         if (Clouds->LayerBottomAltitude != float(Base)) Clouds->SetLayerBottomAltitude(float(Base));
         if (Clouds->LayerHeight != Span) Clouds->SetLayerHeight(Span);
         Clouds->SetVisibility(D.cover>0 || F.veil>0 || F.peak>0);
         M->SetVectorParameterValue(TEXT("Origin"),Four(Origin.X,Origin.Y,Origin.Z));
+        M->SetVectorParameterValue(TEXT("Medium"),Medium);
+        M->SetVectorParameterValue(TEXT("Phase"),Marine ? Four(0.85,-0.15,0.045) : Four(-0.58,0.19,0.25));
     }
-    else M->SetVectorParameterValue(TEXT("Observer"),Four(ViewKm.X,ViewKm.Y,ViewKm.Z));
+    else M->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
 
     const double Shift = SeedShift(S.seed);
     const double Km = F.seconds*0.001;
     const double Ice = F.seconds*S.speed*(1+0.72*S.windShear)/60000;
     const double Angle = S.heading*OpenClouds::Radians;
-    M->SetVectorParameterValue(TEXT("Deck"),Four(D.baseKm,D.depthKm,D.scaleKm,D.cover));
+    M->SetVectorParameterValue(TEXT("Deck"),Four(D.baseKm,D.depthKm,D.scaleKm,Marine && !bNative ? 0 : D.cover));
     M->SetVectorParameterValue(TEXT("Optics"),Four(D.extinction,D.puff,D.fibre,F.veil));
-    M->SetVectorParameterValue(TEXT("Shape"),Four(F.core,F.anvil,S.windShear,F.flash));
-    M->SetVectorParameterValue(TEXT("Wind"),Four(std::cos(Angle),std::sin(Angle)));
+    const auto Shape = Four(F.core,F.anvil,S.windShear,F.flash);
+    const auto Wind = Four(std::cos(Angle),std::sin(Angle));
     M->SetVectorParameterValue(TEXT("Cell"),Four(F.cellX,F.cellY,1/F.radius));
     M->SetVectorParameterValue(TEXT("Precip"),Four(FMath::Min(1.0,F.peak/32),F.local?1:0));
-    M->SetVectorParameterValue(TEXT("Drift"),Four(Wrap(F.wind.x*Km/D.scaleKm+Shift),
-        Wrap(F.wind.y*Km/D.scaleKm+Shift*3.7),Wrap(Ice+Shift*2.5),Wrap(Ice*0.14+Shift*0.74)));
+    const auto Drift = Four(Wrap(F.wind.x*Km/D.scaleKm+Shift),
+        Wrap(F.wind.y*Km/D.scaleKm+Shift*3.7),Wrap(Ice+Shift*2.5),Wrap(Ice*0.14+Shift*0.74));
     // Detail evolves independently. All UVs wrap at integer periods to preserve precision.
-    M->SetVectorParameterValue(TEXT("Flow"),Four(Wrap(Km*0.079+Shift),Wrap(Km*0.143),
-        Wrap(Km*(0.154+0.27*F.core))));
+    const auto Flow = Four(Wrap(Km*0.079+Shift),Wrap(Km*0.143),Wrap(Km*(0.154+0.27*F.core)));
+    const auto Motion = [&](UMaterialInstanceDynamic* Material)
+    {
+        Material->SetVectorParameterValue(TEXT("Shape"),Shape);
+        Material->SetVectorParameterValue(TEXT("Wind"),Wind);
+        Material->SetVectorParameterValue(TEXT("Drift"),Drift);
+        Material->SetVectorParameterValue(TEXT("Flow"),Flow);
+    };
+    Motion(M);
+    // Native liquid clouds already participate in scene lighting. Only composite
+    // their separate fog. A clear sky should never pay for a translucent draw.
+    const bool PortableDeck = Marine && !bNative;
+    const bool Active = PortableDeck || L.fogExtinction>0;
+    LiquidShell->SetVisibility(Active);
+    if (Active)
+    {
+        const double Samples = Quality==EOpenCloudsQuality::Economy ? 10 : Quality==EOpenCloudsQuality::High ? 30 : 18;
+        LiquidMaterial->SetVectorParameterValue(TEXT("Sun"),Solar);
+        LiquidMaterial->SetVectorParameterValue(TEXT("Sky"),Sky);
+        LiquidMaterial->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
+        LiquidMaterial->SetVectorParameterValue(TEXT("Medium"),PortableDeck ? Medium : FLinearColor::Transparent);
+        LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples));
+        if (PortableDeck) Motion(LiquidMaterial);
+    }
     UpdateStreaks(F,Eye);
 }
 

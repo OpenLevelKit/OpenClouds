@@ -15,7 +15,7 @@ registry.scan_paths_synchronous(['/OpenClouds'], force_rescan=True)
 
 def source(name):
     code = (root / (name + '.hlsl')).read_text(encoding='utf-8')
-    for block in ('Coverage', 'Cirrus', 'Celestial', 'Storm'):
+    for block in ('Coverage', 'Cirrus', 'Celestial', 'Storm', 'Marine'):
         marker = '// @' + block
         if marker in code:
             code = code.replace(marker, source(block))
@@ -93,18 +93,22 @@ def volume(economy=False):
     g = Graph('Native/M_CloudBeer' if economy else 'Native/M_CloudVolume', material_domain=u.MaterialDomain.MD_VOLUME,
               blend_mode=u.BlendMode.BLEND_ADDITIVE,used_with_volumetric_cloud=True)
     channels = weather(g)
+    channels['Medium'] = g.vec('Medium',193,377,0,0)
     height = (g.node('CloudSampleAttribute'),'Altitude')
     density = g.shader('Layered extinction per metre',source('Volume'),HeightCm=height,
         WorldCm=g.node('WorldPosition'),Origin=g.vec('Origin',0,0,0,0),**channels,
         Field=g.texture('Field','Sky/T_Weather'),VolumeTex=g.texture('VolumeTex','Native/T_Vapour'))
     bound = g.shader('Empty altitude bands',source('Conservative'),HeightCm=height,
-                     **{key:channels[key] for key in ('Deck','Optics','Precip')})
+                     **{key:channels[key] for key in ('Deck','Optics','Precip','Medium')})
     lighting = g.node('VolumetricAdvancedMaterialOutput', gray_scale_material=True,
                       ray_march_volume_shadow=not economy, multi_scattering_approximation_octave_count=1,
                       const_multi_scattering_contribution=0.72,const_multi_scattering_occlusion=0.34,
                       const_multi_scattering_eccentricity=0.43,const_phase_g=-0.58,
                       const_phase_g2=0.19,const_phase_blend=0.25)
     wire(bound, lighting, 'ConservativeDensity')
+    phase = g.vec('Phase',-0.58,0.19,0.25,0)
+    for channel, pin in zip(('x','y','z'), ('PhaseG','PhaseG2','PhaseBlend')):
+        wire(g.shader('Scattering ' + pin,'return Phase.' + channel + ';',1,Phase=phase),lighting,pin)
     emission = g.shader('In-cloud radiance','return Extinction * Shape.w * 1.8;',Extinction=density,
                         Shape=channels['Shape'])
     g.save((g.node('Constant3Vector',constant=u.LinearColor(0.995,0.995,0.995,1)),prop.MP_BASE_COLOR),
@@ -117,7 +121,7 @@ def skydome(portable):
     inputs = dict(ToEye=g.node('CameraVectorWS'),Field=g.texture('Field','Sky/T_Weather'),
                   Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1))
     if portable:
-        inputs.update(weather(g),Observer=g.vec('Observer',0,0,0,0))
+        inputs.update(weather(g),CameraCm=g.node('CameraPositionWS'),OriginCm=g.vec('OriginCm',0,0,0,0))
         sky = g.shader('Projected moving sky',source('Portable'),**inputs)
     else:
         sky = g.shader('Atmosphere and lunar sky',source('Celestial') + """
@@ -128,6 +132,35 @@ float3 warmth = lerp(float3(1,0.92,0.75),float3(1,0.46,0.15),Sky.x);
 return Air.rgb + nightLights + evening * float3(0.0018,0.004,0.012) + warmth*(solarDisc*8+haze);
 """,Air=g.node('SkyAtmosphereViewLuminance'),**inputs)
     g.save((sky,prop.MP_EMISSIVE_COLOR))
+
+
+def liquid():
+    g = Graph('Sky/M_LiquidPath',shading_model=unlit, two_sided=True,disable_depth_test=True,
+              blend_mode=u.BlendMode.BLEND_TRANSLUCENT,cast_ray_traced_shadows=False,
+              use_translucency_vertex_fog=False)
+    integral = g.shader('Liquid scattering to first opaque surface',source('LiquidPath'),4,
+        ToEye=g.node('CameraVectorWS'),Depth=g.node('SceneDepth'),EyeDepth=g.node('PixelDepth'),
+        CameraCm=g.node('CameraPositionWS'),WorldCm=g.node('WorldPosition'),OriginCm=g.vec('OriginCm',0,0,0,0),
+        Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1),Medium=g.vec('Medium',193,377,0,0),
+        Mist=g.vec('Mist',120,0,16,0),Drift=g.vec('Drift',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0),
+        Wind=g.vec('Wind',1,0,0,0),Flow=g.vec('Flow',0,0,0,0),Field=g.texture('Field','Sky/T_Weather'))
+    rgb = g.shader('Scattered light','return Beam.rgb;',Beam=integral)
+    alpha = g.shader('Lost direct light','return Beam.a;',1,Beam=integral)
+    g.save((rgb,prop.MP_EMISSIVE_COLOR),(alpha,prop.MP_OPACITY))
+
+
+def airframe():
+    # The sample uses the same opaque material on its metalwork and on
+    # emissive range targets. Alpha selects between the two treatments.
+    g = Graph('/Game/CloudLab/M_Airframe',two_sided=True)
+    vertex = g.node('VertexColor')
+    paint = wire(vertex,wire(vertex,g.node('AppendVector'),'A'),'B','A')
+    rock = g.shader('Paint','return Pigment.rgb*(1.0-Pigment.a);',Pigment=paint)
+    lamp = g.shader('Instruments and reference panels','return Pigment.rgb*Pigment.a;',Pigment=paint)
+    g.save((rock,prop.MP_BASE_COLOR),(lamp,prop.MP_EMISSIVE_COLOR),
+           (g.node('Constant',r=0.4),prop.MP_ROUGHNESS),
+           (g.node('Constant',r=0.13),prop.MP_METALLIC),
+           (g.node('Constant',r=0.16),prop.MP_SPECULAR))
 
 
 def shower():
@@ -163,7 +196,7 @@ return (1-Visible)*Climate.rgb+0.43*Visible*(Rock+0.036)*Climate.rgb;
 
 
 builders = dict(volume=volume, beer=lambda: volume(True), stars=lambda: skydome(False),
-                projection=lambda: skydome(True), rain=shower, terrain=terrain)
+                projection=lambda: skydome(True), liquid=liquid, rain=shower, terrain=terrain, airframe=airframe)
 selection = os.environ.get("OPENCLOUDS_MATERIALS", "all")
 for key in (builders if selection == "all" else selection.split(",")):
     builders[key]()

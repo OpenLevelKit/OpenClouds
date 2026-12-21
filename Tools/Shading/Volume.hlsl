@@ -2,6 +2,20 @@
 float AltitudeKm = HeightCm*1e-5;
 float2 XY = WorldCm.xy*1e-5-Origin.xy;
 float Mip = 0;
+[branch] if (Medium.z>0)
+{
+    float3 placeM = float3(XY,AltitudeKm)*1000.0;
+    // @Marine
+    // Fine 3D structure only on the detailed renderer. In flat mode every
+    // point still has the exact measured-column extinction.
+    if (Medium.w>0 && betaWater>0)
+    {
+        float3 uvw = float3((XY/12.0-Drift.xy)*13,placeM.z*0.0014)-0.2*Wind.xyz*hWater;
+        float4 folds = Texture3DSampleLevel(VolumeTex,VolumeTexSampler,uvw,0);
+        betaWater *= lerp(1,max(0.06,1+1.54*(folds.g-0.46)+1.28*(folds.b-0.46)),Medium.w);
+    }
+    return betaWater.xxx;
+}
 float density = 0;
 if (Deck.w>0 && AltitudeKm > Deck.x && AltitudeKm < Deck.x+Deck.y)
 {

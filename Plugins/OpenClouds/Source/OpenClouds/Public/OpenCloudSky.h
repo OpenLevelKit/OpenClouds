@@ -201,6 +201,9 @@ public:
     TObjectPtr<USkyLightComponent> SkyLight;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
     TObjectPtr<UStaticMeshComponent> SkyDome;
+    /** Composites surface fog and portable liquid decks to opaque scene depth. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UStaticMeshComponent> LiquidShell;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
     TObjectPtr<UProceduralMeshComponent> Streaks;
 
@@ -208,6 +211,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SkyMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> VolumeMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RainMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LiquidMaterial;
     double DropSeconds = 0;
     int32 BuiltDrops = 0;
     bool bNative = false;

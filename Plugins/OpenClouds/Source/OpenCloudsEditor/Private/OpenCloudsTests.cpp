@@ -4,6 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Editor.h"
 #include "Engine/World.h"
@@ -148,6 +149,18 @@ bool FOpenCloudsRenderTest::RunTest(const FString& Parameters)
     Clear.Preset = EOpenCloudsPreset::Clear;
     TestTrue(TEXT("Clear preset"),Sky->SetForecast(Clear));
     TestFalse(TEXT("Skip empty volume"),Sky->Clouds->IsVisible());
+    TestFalse(TEXT("No liquid draw by default"),Sky->LiquidShell->IsVisible());
+    Clear.Preset=EOpenCloudsPreset::MarineLayer;
+    TestTrue(TEXT("Apply marine"),Sky->SetForecast(Clear));
+    TestTrue(TEXT("Only one liquid volume"),Sky->Clouds->IsVisible() && !Sky->LiquidShell->IsVisible());
+    Clear.Liquid.bSurfaceFog=true;
+    TestTrue(TEXT("Add fog"),Sky->SetForecast(Clear));
+    TestTrue(TEXT("Native plus fog"),Sky->Clouds->IsVisible() && Sky->LiquidShell->IsVisible());
+    TestTrue(TEXT("Switch from marine volume"),Sky->SetRenderer(EOpenCloudsRenderer::Projection,EOpenCloudsQuality::Economy));
+    TestTrue(TEXT("Portable liquid only"),!Sky->Clouds->IsVisible() && Sky->LiquidShell->IsVisible());
+    Clear.Liquid.FogGramsPerCubicMetre=Clear.Liquid.PathGramsPerSquareMetre=0;
+    TestTrue(TEXT("Dry clear column"),Sky->SetForecast(Clear));
+    TestFalse(TEXT("Skip transparent draw"),Sky->LiquidShell->IsVisible());
     return true;
 }
 #endif

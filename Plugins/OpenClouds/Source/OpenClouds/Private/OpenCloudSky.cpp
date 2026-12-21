@@ -85,9 +85,14 @@ AOpenCloudSky::AOpenCloudSky()
     SkyDome = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SkyBackground"));
     SkyDome->SetupAttachment(RootComponent);
     SkyDome->SetRelativeScale3D(FVector(180000)); // 90 km radius.
+    LiquidShell = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LiquidLayer"));
+    LiquidShell->SetupAttachment(RootComponent);
+    LiquidShell->SetRelativeScale3D(FVector(180000));
+    LiquidShell->SetTranslucentSortPriority(-100);
     Streaks = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("LocalRain"));
     Streaks->SetupAttachment(RootComponent);
-    for (auto* Mesh : {static_cast<UPrimitiveComponent*>(Streaks),static_cast<UPrimitiveComponent*>(SkyDome)})
+    for (auto* Mesh : {static_cast<UPrimitiveComponent*>(Streaks),static_cast<UPrimitiveComponent*>(SkyDome),
+                       static_cast<UPrimitiveComponent*>(LiquidShell)})
     {
         Mesh->SetCastShadow(false);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -183,7 +188,7 @@ bool AOpenCloudSky::SetRenderer(EOpenCloudsRenderer Mode, EOpenCloudsQuality Det
 
 bool AOpenCloudSky::IsWeatherReady() const
 {
-    return SkyDome->GetStaticMesh() && SkyMaterial && RainMaterial && (!bNative || VolumeMaterial);
+    return SkyDome->GetStaticMesh() && SkyMaterial && RainMaterial && LiquidMaterial && (!bNative || VolumeMaterial);
 }
 
 bool AOpenCloudSky::SampleAt(double Seconds, FVector WorldPositionCm, double Exposure, FOpenCloudsSample& Sample) const
@@ -292,6 +297,9 @@ void AOpenCloudSky::RefreshSky()
     SkyMaterial = Instance(this,bNative ? TEXT("/OpenClouds/Native/M_Starfield.M_Starfield")
                                          : TEXT("/OpenClouds/Sky/M_SkyProjection.M_SkyProjection"));
     SkyDome->SetMaterial(0,SkyMaterial);
+    LiquidShell->SetStaticMesh(SkyDome->GetStaticMesh());
+    if (!LiquidMaterial) LiquidMaterial = Instance(this,TEXT("/OpenClouds/Sky/M_LiquidPath.M_LiquidPath"));
+    LiquidShell->SetMaterial(0,LiquidMaterial);
     SkyDome->SetVisibility(SkyMaterial!=nullptr);
     if (!RainMaterial) RainMaterial = Instance(this,TEXT("/OpenClouds/Sky/M_Rain.M_Rain"));
     Streaks->SetMaterial(0,RainMaterial);

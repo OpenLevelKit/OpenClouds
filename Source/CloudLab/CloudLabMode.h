@@ -40,6 +40,10 @@ private:
     void Setup(APlayerController* Player);
     void Input(APlayerController* Player, float Seconds);
     void Capture();
+#if WITH_EDITOR
+    bool bRange = false;
+    void CaptureRange();
+#endif
 };
 
 UCLASS()

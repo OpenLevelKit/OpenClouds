@@ -82,12 +82,6 @@ void ACloudLabMode::Setup(APlayerController* Player)
     Player->SetViewTarget(Camera);
     Player->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
         .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
-    Terrain = CloudLab::BuildRidges(World);
-    auto* Haze = World->SpawnActor<AExponentialHeightFog>()->GetComponent();
-    Haze->SetFogDensity(0.00124f);
-    Haze->SetFogHeightFalloff(0.032f);
-    Haze->SetFogMaxOpacity(0.54f);
-    Haze->SetFogInscatteringColor(FLinearColor(0.068f,0.096f,0.139f));
     Weather = World->SpawnActorDeferred<AOpenCloudSky>(AOpenCloudSky::StaticClass(),FTransform::Identity);
     if (FParse::Param(FCommandLine::Get(),TEXT("CloudProjection")))
         Weather->Renderer = EOpenCloudsRenderer::Projection;
@@ -100,15 +94,41 @@ void ACloudLabMode::Setup(APlayerController* Player)
     if (!GIsEditor && FParse::Value(FCommandLine::Get(),TEXT("CloudCapture="),Run) &&
         FGuid::ParseExact(Run,EGuidFormats::Digits,Guid))
     {
-        Output = FPaths::ProjectSavedDir()/TEXT("Screenshots/CloudLab")/Run;
+        FString Root = FPlatformMisc::GetEnvironmentVariable(TEXT("OPENCLOUDS_CAPTURES"));
+        if (Root.IsEmpty() || FPaths::IsRelative(Root)) Root = FPaths::ProjectSavedDir()/TEXT("Screenshots/CloudLab");
+        Output = Root/Run;
+        bRange = FParse::Param(FCommandLine::Get(),TEXT("CloudRange"));
         IFileManager::Get().MakeDirectory(*Output,true);
         Weather->bPaused = true;
         Frame = -65;
-        UMaterialInterface::SubmitRemainingJobsForWorld(World);
-        FAssetCompilingManager::Get().FinishAllCompilation();
     }
 #endif
     Player->bShowMouseCursor = Output.IsEmpty();
+    UE_LOG(LogTemp,Display,TEXT("CloudLab renderer %s"),Weather->UsesVolume()?TEXT("volume"):TEXT("projection"));
+#if WITH_EDITOR
+    if (bRange)
+    {
+        bOverlay = false;
+        Weather->SetActorTickEnabled(false);
+    }
+    else
+#endif
+    {
+        Terrain = CloudLab::BuildRidges(World);
+        auto* Haze = World->SpawnActor<AExponentialHeightFog>()->GetComponent();
+        Haze->SetFogDensity(0.00124f);
+        Haze->SetFogHeightFalloff(0.032f);
+        Haze->SetFogMaxOpacity(0.54f);
+        Haze->SetFogInscatteringColor(FLinearColor(0.068f,0.096f,0.139f));
+    }
+#if WITH_EDITOR
+    if (!Output.IsEmpty())
+    {
+        UMaterialInterface::SubmitRemainingJobsForWorld(World);
+        FAssetCompilingManager::Get().FinishAllCompilation();
+        if (bRange) return;
+    }
+#endif
     const auto Flag = [](const TCHAR* Name){ return FParse::Param(FCommandLine::Get(),Name); };
     if (Flag(TEXT("CloudTower"))) Select(Preset::StormFront,990,14,true);
     else if (Flag(TEXT("CloudRain"))) Select(Preset::StormFront,990,14,false);
@@ -129,7 +149,6 @@ void ACloudLabMode::Setup(APlayerController* Player)
             Weather->GetStreakBudget(),Weather->SampleWeather(Camera->GetActorLocation(),Weather->ObserverExposure).RainMmPerHour);
     }
 #endif
-    UE_LOG(LogTemp,Display,TEXT("CloudLab renderer %s"),Weather->UsesVolume()?TEXT("volume"):TEXT("projection"));
 }
 
 void ACloudLabMode::Tick(float Seconds)
@@ -175,6 +194,7 @@ void ACloudLabMode::Tick(float Seconds)
 void ACloudLabMode::Capture()
 {
 #if WITH_EDITOR
+    if (bRange) { CaptureRange(); return; }
     static const bool bSequence = FParse::Param(FCommandLine::Get(),TEXT("CloudSequence"));
     constexpr int32 Hold = 51;
     constexpr int32 Intervals = 240;

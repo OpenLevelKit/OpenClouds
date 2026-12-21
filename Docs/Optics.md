@@ -33,6 +33,20 @@ Call `SampleLiquidPath` on an Open Cloud Sky with two world positions in centime
 
 The queries integrate the **reference column** for the marine layer and surface fog. They exclude texture relief, artistic clouds including the storm preset, absorption by other gases, rain, solid objects and the player's exposure settings. A result of one can still mean a mountain blocks the view. Check `bMarineLayer` and `bSurfaceFog`. The result is useful for consistent gameplay cues such as fading distant markers. Use an engine trace too when geometry matters. This approximation is for entertainment.
 
+## Test the light that reaches the camera
+
+After the engine tests, run the following with Pillow installed. Set `OPENCLOUDS_CAPTURES` to an absolute directory outside the repository to relocate captures. Each run creates a fresh subdirectory.
+
+```powershell
+foreach ($mode in 'Volume','Projection','MobilePreview') {
+    ./Tools/capture.ps1 -Mode $mode -Optics
+}
+```
+
+[CloudLab's optical range](../Source/CloudLab/OpticalRange.cpp) renders pairs of black and luminous targets at 2, 12, 36, 75, 160, 336.36 and 670 m. Each measurement uses a 1920×1080 image with 82° horizontal field of view and 85 frames per view. The fixture omits terrain and landscape haze, disables the filmic tone curve and keeps the centre rays horizontal. [The image check](../Tools/check_optics.py) reverses display gamma, subtracts each pair to cancel light scattered into the path and compares the remaining signal against clear air at the same pixels. The tolerance is two percentage points of direct transmission. Changing depth conventions, units or visibility ordering can break the test even if the CPU result is correct.
+
+The tests cover fog at 2 m, clear air at 204 m above the same fog, and a uniform marine layer seen from 390 m. Set **Relief** to zero for this comparison. With relief enabled, the local water path intentionally changes around billows and clearings. A further native test keeps a thin layer, camera, illumination and exposure fixed. It compares the halo 10° to 18° from the sun under three phase settings. In the tested Unreal 5.9 build, positive PhaseG produces the forward lobe. The check catches an inverted convention without relying on the name of a parameter. Mobile Preview runs on desktop hardware.
+
 ## Check against other clouds
 
 We compared the compiled C++ model with seven days of [ACTRIS Cloudnet](https://cloudnet.fmi.fi/) retrievals from Cabauw, Netherlands, 1–7 June 2024 UTC. The [manifest](../Tests/cabauw.tsv) credits the individual daily liquid water content and droplet effective radius products by persistent identifier and pins their checksums. Data products are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The measurements remain at the data provider. This repository contains our comparison code and derived summaries. See [CloudnetPy](https://doi.org/10.21105/joss.02123) for the retrieval methods.

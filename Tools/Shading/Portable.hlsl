@@ -1,6 +1,7 @@
 // @Celestial
 // Ground-view cloud impostor. Integrate a bounded set of columns in front of
 // the sky, using the same weather map, vertical envelope and cell as the volume.
+float3 Observer = (CameraCm-OriginCm.xyz)*1.e-5;
 float3 d = viewDir;
 float mu = saturate(d.z);
 float solar = saturate(dot(d,towards));
