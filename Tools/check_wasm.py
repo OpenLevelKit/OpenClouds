@@ -183,6 +183,13 @@ def exercise(page, base, scene, tier, shots):
         require(change(first, frame(), PANEL) > 15, "Cannot hide panel")
         key("h")
     elif scene == "flight":
+        scrub(.02)
+        overhead = snapshot("billows")
+        button(3)
+        flat = snapshot("flat-deck")
+        require(change(overhead, flat, HILLS) > 4, "No difference in the reference deck")
+        key("b")
+        require(change(overhead, frame(), HILLS) < 2, "Billows did not return at the same pose")
         scrub(0.28)
         inside = snapshot("inside")
         require(change(first, inside, SKY) > 7, "No cloud entry")

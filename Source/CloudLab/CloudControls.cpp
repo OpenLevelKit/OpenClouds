@@ -119,6 +119,13 @@ void ACloudLabMode::Input(APlayerController* Player, float Seconds)
             break;
         case 2: Select(EOpenCloudsPreset::StormFront,F.StormSeconds*0.55,14,false); break;
         case 3:
+            if (bFlight)
+            {
+                // Compare like for like at the same pose, including altitude hold.
+                F.Liquid.Relief = F.Liquid.Relief>0 ? 0 : 1;
+                Weather->SetForecast(F,Weather->WeatherSeconds);
+                break;
+            }
             if (!bHighView && F.Preset!=EOpenCloudsPreset::StormFront)
                 Select(EOpenCloudsPreset::StormFront,F.StormSeconds*0.55,14,true);
             else { bHighView = !bHighView; AimCamera(); }
@@ -237,10 +244,11 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     if (bFlight || Fog || State.Preset==EOpenCloudsPreset::MarineLayer)
     {
         const FString Range = State.LiquidOpticalRangeMetres>0 ?
-            FString::Printf(TEXT("%.0f m range"),State.LiquidOpticalRangeMetres) : TEXT("Clear");
-        Text(FString::Printf(TEXT("%02d:%02d     %.0f m %s    Reference   %.3f g/m3    %s"),
+            FString::Printf(TEXT("%.0f m range"),State.LiquidOpticalRangeMetres) : TEXT("No limit");
+        const bool Textured = State.Preset==EOpenCloudsPreset::MarineLayer && Weather->Forecast.Liquid.Relief>0;
+        Text(FString::Printf(TEXT("%02d:%02d    %.0f m %s    %s   %.3f g/m3    %s"),
             Minutes/60,Minutes%60,Camera->GetActorLocation().Z*.01,HeldAltitude>=0?TEXT("HOLD"):TEXT("ALT"),
-            State.LiquidGramsPerCubicMetre,*Range),500,32,20,Muted);
+            Textured?TEXT("Flat profile"):TEXT("Liquid"),State.LiquidGramsPerCubicMetre,*Range),500,32,20,Muted);
     }
     else
         Text(FString::Printf(TEXT("%02d:%02d       %.1f - %.1f km       %.1f mm/h"),
@@ -255,12 +263,13 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     Rect(ScrubLeft,60,ScrubRight-ScrubLeft,5,FLinearColor(FColor(49,76,95)));
     Rect(ScrubLeft,60,(ScrubRight-ScrubLeft)*Fraction,5,Accent);
     Rect(ScrubLeft+(ScrubRight-ScrubLeft)*Fraction-6,52,12,21,FLinearColor::White);
-    const TCHAR* Labels[] = {TEXT("Previous"),TEXT("Next"),TEXT("Rain"),bHighView?TEXT("Valley"):TEXT("Tower"),
+    const TCHAR* Labels[] = {TEXT("Previous"),TEXT("Next"),TEXT("Rain"),
+        bFlight?TEXT("Billows"):bHighView?TEXT("Valley"):TEXT("Tower"),
         TEXT("Light"),TEXT("Day cycle"),Weather->bPaused?TEXT("Play"):TEXT("Pause"),
         bFlight ? TEXT("Wing") : bAirfield ? TEXT("Fog bank") : TEXT("Shelter"),bFlight ? TEXT("Land") : TEXT("Flight"),TEXT("Fog"),TEXT("Hide")};
     for (int32 I=0; I<CloudButtons; ++I)
     {
-        const bool Active = (I==2 && State.RainMmPerHour>0) || (I==3 && bHighView) ||
+        const bool Active = (I==2 && State.RainMmPerHour>0) || (I==3 && (bFlight ? Weather->Forecast.Liquid.Relief>0 : bHighView)) ||
             (I==5 && Weather->Forecast.DaySeconds>0) || (I==6 && Weather->bPaused) ||
             (I==7 && (bFlight ? bWing : bAirfield ? Weather->Forecast.Liquid.FogBankRadiusMetres>0 :
                       Weather->ObserverExposure==0)) || (I==8 && bFlight) || (I==9 && Fog);

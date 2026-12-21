@@ -10,7 +10,7 @@ from check_capture import require, check_renderer
 
 STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Inversion InCloud "
           "InCloudClearView LowerCloud BelowDeck LowFog Return Breakout Ascending FogGround FogOff "
-          "BankBehind BankCross BankAhead").split()
+          "BankBehind BankCross BankAhead FlatDeck FlatBreakout").split()
 
 
 def read_samples(text, sequence=False):
@@ -73,7 +73,8 @@ def check(folder, mode, sequence):
             ("InCloud", "InCloudClearView", 1), ("AboveDeck", "AboveSunset", 4),
             ("BelowDeck", "LowFog", 2), ("FogGround", "FogOff", 10),
             ("InCloud", "BelowDeck", 6), ("InCloud", "AboveDeck", 6),
-            ("BankBehind", "BankCross", 16), ("BankCross", "BankAhead", 6)
+            ("BankBehind", "BankCross", 16), ("BankCross", "BankAhead", 6),
+            ("AboveDeck", "FlatDeck", 5), ("Breakout", "FlatBreakout", 6)
         ]:
             delta = change(views[a], views[b])
             print(f"{a} to {b} difference {delta:.2f}/255")
