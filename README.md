@@ -4,7 +4,7 @@
 
 ![Gold sunlight through the lower cloud deck over the valley in CloudLab](Docs/Views/Sunset.webp)
 
-[Run CloudLab](#run-cloudlab) · [Use the plugin](#install-the-plugin) · [Weather controls](Docs/Weather.md) · [MCP guide](Docs/Automation.md) · [Research and videos](Docs/Research.md) · [WebGPU](Docs/Web.md)
+[Play CloudLab](https://openlevelkit.dev/play/cloudlab/?scene=tower) · [Watch the native storm](https://openlevelkit.dev/plugins/openclouds/#storm) · [Build locally](#run-cloudlab) · [Use the plugin](#install-the-plugin) · [Weather controls](Docs/Weather.md) · [MCP guide](Docs/Automation.md) · [Research and videos](Docs/Research.md) · [WebGPU](Docs/Web.md)
 
 ## One storm, two views
 
@@ -13,6 +13,8 @@
 | ![A sheared anvil rises over a lower cloud deck](Docs/Views/Tower.webp) | ![Wind-driven streaks beneath the storm over dark mountains](Docs/Views/Rain.webp) |
 
 Both cameras are set to 990 weather seconds. The cell is centred on the valley. Rain at the origin measures 36 mm/h. The elevated camera is outside the shower. These are original in-engine captures using the native cloud volume.
+
+[Scrub the native time-lapse](https://openlevelkit.dev/plugins/openclouds/#storm) to follow the complete 30-minute front. The graph shows rain on the valley floor at each frame. [CloudLab in WebGPU](https://openlevelkit.dev/play/cloudlab/?scene=rain) gives you camera and weather controls with a projected sky.
 
 - Start with any of the ten cloud genera, clear skies or a travelling storm. Adjust wind, shear, base, thickness and coverage. Seek a seed and time to reproduce a weather state.
 - Use Unreal's Volumetric Cloud and Sky Atmosphere components on desktop. Choose a projected sky for lower budgets and WebGPU. Both use the same weather function and authored fields.
@@ -60,6 +62,8 @@ Set `UE_59_ROOT` locally if auto-detection fails. You can also open the project 
 +DirectoriesToAlwaysCook=(Path="/OpenClouds/Sky")
 +DirectoriesToAlwaysCook=(Path="/OpenClouds/Native")
 ```
+
+To test the plugin in a clean Win64 host, run `./Tools/test_plugin.ps1` from a committed checkout with PowerShell 7. It uses Unreal Automation Tool with strict includes, checks the public headers, both editor DLLs and each content package, then cleans its temporary host.
 
 The runtime depends on the engine and Procedural Mesh Component. The editor module uses the experimental Toolset Registry. The public [forecast header](Plugins/OpenClouds/Source/OpenClouds/Public/OpenCloudsForecast.h) also compiles in portable C++ without Unreal. Only the project host needs Python to rebuild materials.
 

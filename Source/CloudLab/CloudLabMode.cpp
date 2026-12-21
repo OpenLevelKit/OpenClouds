@@ -175,17 +175,23 @@ void ACloudLabMode::Tick(float Seconds)
 void ACloudLabMode::Capture()
 {
 #if WITH_EDITOR
+    static const bool bSequence = FParse::Param(FCommandLine::Get(),TEXT("CloudSequence"));
     constexpr int32 Hold = 51;
+    constexpr int32 Intervals = 240;
     const int32 Index = (Frame-1)/Hold;
-    if (Index >= UE_ARRAY_COUNT(Stills))
+    const int32 Count = bSequence ? Intervals+1 : UE_ARRAY_COUNT(Stills);
+    if (Index >= Count)
     {
         if (Frame%Hold==8) FPlatformMisc::RequestExit(false);
         return;
     }
-    const auto& Still = Stills[Index];
+    const FStill Still = bSequence
+        ? FStill{TEXT("Storm"),Preset::StormFront,Index*1800.0/Intervals,14,
+                 CloudLab::TowerView.Yaw,CloudLab::TowerView.Pitch,false,CloudLab::TowerEye}
+        : Stills[Index];
     if (Frame%Hold==1)
     {
-        bOverlay = Index==0;
+        bOverlay = !bSequence && Index==0;
         Camera->SetActorLocationAndRotation(Still.Location,FRotator(Still.Pitch,Still.Yaw,0));
         Weather->ObserverExposure = Still.bShelter ? 0 : 1;
         FOpenCloudsForecast Forecast;
@@ -195,9 +201,21 @@ void ACloudLabMode::Capture()
     }
     if (Frame%Hold==0)
     {
-        const auto State = Weather->SampleWeather(Still.Location,Weather->ObserverExposure);
-        UE_LOG(LogTemp,Display,TEXT("CloudLab %s %.3f hours %.3f mm/hour"),Still.Name,State.SolarHour,State.RainMmPerHour);
-        FScreenshotRequest::RequestScreenshot(Output/Still.Name+TEXT(".png"),false,false);
+        FString Name = Still.Name;
+        if (bSequence)
+        {
+            // The camera is well outside the rain shaft. Read the valley floor instead.
+            const auto Gauge = Weather->SampleWeather(FVector::ZeroVector);
+            UE_LOG(LogTemp,Display,TEXT("CloudSample %d %.1f %.3f %.3f %.3f"),
+                Index,Still.Seconds,Gauge.CloudBaseKm,Gauge.CloudTopKm,Gauge.RainMmPerHour);
+            Name = FString::Printf(TEXT("Storm%03d"),Index);
+        }
+        else
+        {
+            const auto State = Weather->SampleWeather(Still.Location,Weather->ObserverExposure);
+            UE_LOG(LogTemp,Display,TEXT("CloudLab %s %.3f hours %.3f mm/hour"),Still.Name,State.SolarHour,State.RainMmPerHour);
+        }
+        FScreenshotRequest::RequestScreenshot(Output/Name+TEXT(".png"),false,false);
     }
 #endif
 }
