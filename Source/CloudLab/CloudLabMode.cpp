@@ -197,6 +197,8 @@ void ACloudLabMode::Capture()
 {
 #if WITH_EDITOR
     if (bRange) { CaptureRange(); return; }
+    static const bool bSplit = FParse::Param(FCommandLine::Get(),TEXT("CloudSplit"));
+    if (bSplit) { CaptureSplit(); return; }
     static const bool bFlySequence = FParse::Param(FCommandLine::Get(),TEXT("CloudFlySequence"));
     static const bool bFly = bFlySequence || FParse::Param(FCommandLine::Get(),TEXT("CloudFlightViews"));
     if (bFly) { CaptureFlight(bFlySequence); return; }

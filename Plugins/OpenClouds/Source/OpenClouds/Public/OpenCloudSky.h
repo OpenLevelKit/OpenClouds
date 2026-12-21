@@ -114,6 +114,16 @@ struct OPENCLOUDS_API FOpenCloudsSample
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double ColumnDiffuse = 0;
 };
 
+USTRUCT()
+struct FOpenCloudsRainView
+{
+    GENERATED_BODY()
+    TWeakObjectPtr<APlayerController> Player;
+    UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Mesh;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Material;
+    TArray<TWeakObjectPtr<APlayerController>> HiddenFor;
+};
+
 /** One weather origin with its own atmosphere and light rig. Place at sea level. */
 UCLASS(BlueprintType)
 class OPENCLOUDS_API AOpenCloudSky : public AActor
@@ -123,6 +133,10 @@ public:
     AOpenCloudSky();
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    /** Scale the local streaks for one player from zero to one. One clears the override. */
+    UFUNCTION(BlueprintCallable, Category="OpenClouds|Rain")
+    bool SetPlayerRainExposure(APlayerController* Player, double Exposure);
     virtual void Tick(float DeltaSeconds) override;
 #if WITH_EDITOR
     virtual void PostEditUndo() override;
@@ -218,12 +232,18 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RainMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LiquidMaterial;
     double DropSeconds = 0;
-    int32 BuiltDrops = 0;
+    UPROPERTY(Transient) TArray<FOpenCloudsRainView> SplitRain;
+    TMap<TWeakObjectPtr<APlayerController>,double> PlayerExposure;
     bool bNative = false;
     FVector Observer() const;
     bool TraceRoof(FVector PositionCm, FVector DropVelocity, AActor* IgnoreActor) const;
     void UpdateWeather();
     void UpdateLight(const OpenClouds::Frame& Frame, double Shade);
     void UpdateStreaks(const OpenClouds::Frame& Frame, const FVector& Eye);
-    void BuildStreaks();
+    static void ConfigureSkyMesh(UPrimitiveComponent* Mesh);
+    static void ConfigureStreaks(UProceduralMeshComponent* Mesh);
+    void RenderRain(const OpenClouds::Frame& Frame, const FVector& Eye, APlayerController* Player,
+                    UProceduralMeshComponent* Mesh, UMaterialInstanceDynamic* Material);
+    void BuildStreaks(UProceduralMeshComponent* Mesh);
+    void ClearSplitRain();
 };

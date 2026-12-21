@@ -53,6 +53,7 @@ private:
 #if WITH_EDITOR
     bool bRange = false;
     void CaptureRange();
+    void CaptureSplit();
     void CaptureFlight(bool Sequence);
 #endif
 };

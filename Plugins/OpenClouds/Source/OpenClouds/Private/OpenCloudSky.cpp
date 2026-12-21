@@ -5,6 +5,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureCube.h"
 #include "Engine/World.h"
@@ -91,20 +92,21 @@ AOpenCloudSky::AOpenCloudSky()
     LiquidShell->SetTranslucentSortPriority(-100);
     Streaks = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("LocalRain"));
     Streaks->SetupAttachment(RootComponent);
-    for (auto* Mesh : {static_cast<UPrimitiveComponent*>(Streaks),static_cast<UPrimitiveComponent*>(SkyDome),
-                       static_cast<UPrimitiveComponent*>(LiquidShell)})
-    {
-        Mesh->SetCastShadow(false);
-        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Mesh->SetGenerateOverlapEvents(false);
-        Mesh->SetCanEverAffectNavigation(false);
-        Mesh->SetVisibleInRayTracing(false);
-        Mesh->SetAffectDistanceFieldLighting(false);
-        Mesh->SetAffectDynamicIndirectLighting(false);
-        Mesh->SetVisibility(false);
-    }
-    Streaks->SetBoundsScale(4100);
-    Streaks->SetAbsolute(false,true,true);
+    ConfigureSkyMesh(SkyDome);
+    ConfigureSkyMesh(LiquidShell);
+    ConfigureStreaks(Streaks);
+}
+
+void AOpenCloudSky::ConfigureSkyMesh(UPrimitiveComponent* Mesh)
+{
+    Mesh->SetCastShadow(false);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetGenerateOverlapEvents(false);
+    Mesh->SetCanEverAffectNavigation(false);
+    Mesh->SetVisibleInRayTracing(false);
+    Mesh->SetAffectDistanceFieldLighting(false);
+    Mesh->SetAffectDynamicIndirectLighting(false);
+    Mesh->SetVisibility(false);
 }
 
 void AOpenCloudSky::OnConstruction(const FTransform& Transform)
@@ -123,7 +125,8 @@ FVector AOpenCloudSky::Observer() const
 {
     if (const UWorld* World = GetWorld())
     {
-        if (auto* PC = World->GetFirstPlayerController())
+        const auto* Player = World->GetFirstLocalPlayerFromController();
+        if (auto* PC = Player ? Player->GetPlayerController(World) : nullptr)
         {
             FVector Eye;
             FRotator View;

@@ -4,21 +4,14 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
-#include "Engine/World.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "ProceduralMeshComponent.h"
+#include "OpenCloudParameters.h"
+
+using OpenClouds::Private::Four;
+using OpenClouds::Private::Wrap;
 
 namespace
 {
-FLinearColor Four(double X, double Y, double Z = 0, double W = 0)
-{
-    return FLinearColor(float(X),float(Y),float(Z),float(W));
-}
-
-double Wrap(double X) { return X-std::floor(X); }
-
 double SeedShift(int Seed)
 {
     uint32 H = uint32(Seed)*747796405u + 2891336453u;
@@ -151,68 +144,4 @@ void AOpenCloudSky::UpdateWeather()
         if (PortableDeck) Motion(LiquidMaterial);
     }
     UpdateStreaks(F,Eye);
-}
-
-int32 AOpenCloudSky::GetStreakBudget() const
-{
-    if (Quality==EOpenCloudsQuality::Economy) return 1024;
-    if (!bNative) return 2048;
-    return Quality==EOpenCloudsQuality::High ? 8192 : 4096;
-}
-
-void AOpenCloudSky::BuildStreaks()
-{
-    const int32 Count = GetStreakBudget();
-    if (BuiltDrops==Count) return;
-    TArray<FVector> Points;
-    TArray<int32> Indices;
-    TArray<FVector2D> Tex;
-    TArray<FColor> Seeds;
-    Points.Reserve(4*Count);
-    Tex.Reserve(4*Count);
-    Indices.Reserve(6*Count);
-    Seeds.Reserve(4*Count);
-    FRandomStream Rng(40861);
-    for (int32 I=0; I<Count; ++I)
-    {
-        const int32 Start = Points.Num();
-        const uint32 Bits = Rng.GetUnsignedInt();
-        const FColor Seed(uint8(Bits>>24),uint8(Bits>>16),uint8(Bits>>8),uint8(Bits));
-        for (int32 J=0; J<4; ++J)
-        {
-            const double U = J&1, V = J>>1;
-            Points.Emplace(U-0.5,0,V-0.5);
-            Tex.Emplace(U,V);
-            Seeds.Add(Seed);
-        }
-        Indices.Append({Start,Start+2,Start+1,Start+1,Start+2,Start+3});
-    }
-    Streaks->CreateMeshSection(0,Points,Indices,{},Tex,Seeds,{},false);
-    BuiltDrops = Count;
-}
-
-void AOpenCloudSky::UpdateStreaks(const OpenClouds::Frame& F, const FVector& Eye)
-{
-    const FVector Local = (Eye-GetActorLocation())*1.e-5;
-    double Amount = F.RainBelow(Local.X,Local.Y,Local.Z,ObserverExposure);
-    const auto Velocity = F.DropVelocity();
-    const FVector Speed(Velocity.x,Velocity.y,Velocity.z);
-    if (bCheckRainShelter && Amount>0.01)
-    {
-        const auto* PC = GetWorld()->GetFirstPlayerController();
-        if (TraceRoof(Eye,Speed,PC ? PC->GetPawn() : nullptr)) Amount = 0;
-    }
-    Streaks->SetVisibility(Amount>0.01);
-    if (Amount<=0.01) return;
-    BuildStreaks();
-    Streaks->SetWorldLocation(Eye);
-    const double Intensity = std::sqrt(OpenClouds::Saturate(Amount/38));
-    const double Box = bNative ? 2220 : 1620;
-    const FVector Shift = (Speed*(100*DropSeconds)-Eye)/Box;
-    RainMaterial->SetVectorParameterValue(TEXT("Travel"),Four(Wrap(Shift.X),Wrap(Shift.Y),Wrap(Shift.Z)));
-    RainMaterial->SetVectorParameterValue(TEXT("Box"),Four(Box,Box,Box));
-    RainMaterial->SetVectorParameterValue(TEXT("Drizzle"),Four(Speed.X,Speed.Y,Speed.Z,Intensity));
-    const double Brightness = (0.16+F.daylight*0.74+F.flash)*(bNative ? 1.0 : 1.33);
-    RainMaterial->SetVectorParameterValue(TEXT("Tint"),Four(0.53*Brightness,0.69*Brightness,
-        0.86*Brightness,0.13+(bNative ? 0.19 : 0.33)*Intensity));
 }

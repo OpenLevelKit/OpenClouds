@@ -4,6 +4,7 @@ param(
     [ValidateSet('Volume','Projection','MobilePreview')][string]$Mode='Volume',
     [switch]$Sequence,
     [switch]$Optics,
+    [switch]$Split,
     [switch]$Flight,
     [switch]$FlightSequence,
     [string]$EngineRoot=$env:UE_59_ROOT
@@ -25,7 +26,7 @@ if ($Mode -eq 'Projection') { $Render+='-CloudProjection' }
 if ($Mode -eq 'MobilePreview') {
     $Render=@('-d3d11','-FeatureLevelES31','-ini:Engine:[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=0,[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0,[SystemSettings]:r.ForceDebugViewModes=2,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
 }
-if ((@($Optics,$Flight,$FlightSequence,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
+if ((@($Optics,$Split,$Flight,$FlightSequence,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
 $Checks=@()
 if ($Sequence) {
     $Render+='-CloudSequence'
@@ -35,6 +36,10 @@ $Validator='check_capture.py'
 if ($Optics) {
     $Render+=@('-CloudRange','-ExecCmds=ShowFlag.Tonemapper 0')
     $Validator='check_optics.py'
+}
+if ($Split) {
+    $Render+='-CloudSplit'
+    $Validator='check_split.py'
 }
 if ($Flight -or $FlightSequence) {
     $Validator='check_flight.py'
