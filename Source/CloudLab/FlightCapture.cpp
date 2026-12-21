@@ -2,7 +2,9 @@
 
 #if WITH_EDITOR
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "CloudRoute.h"
+#include "Engine/Engine.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UnrealClient.h"
@@ -102,9 +104,53 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
     const int32 Steps = Lap ? int32((CloudLab::LapSeconds+2)*4) : 360;
     const int32 Hold = Lap ? 4 : Sequence ? 8 : 65;
     // Accumulate history before the first recorded pose.
-    const int32 StepFrame = Frame - (Sequence ? 56 : 0);
+    int32 StepFrame = Frame - (Sequence ? 56 : 0);
+    static const bool bLumen = FParse::Param(FCommandLine::Get(),TEXT("CloudLumenCheck"));
+    if (bLumen && !Sequence)
+    {
+        // After a sudden jump from sunset, measure the near wing as well
+        // as the distant sky. Retain the normal AboveNight frame at 65.
+        constexpr int32 NightView = 4;
+        check(!FCString::Strcmp(Views[NightView].Name,TEXT("AboveNight")));
+        const int32 TickInNight = StepFrame - NightView*Hold;
+        constexpr int32 LastNight = 512;
+        if (TickInNight>0 && (TickInNight<Hold || (TickInNight<=LastNight && FMath::IsPowerOfTwo(TickInNight))))
+        {
+            const FString Probe = FString::Printf(TEXT("NightProbe%03d.png"),TickInNight);
+            FScreenshotRequest::RequestScreenshot(Output/Probe,false,false);
+        }
+        if (TickInNight>Hold && TickInNight<=LastNight) return;
+        if (TickInNight>LastNight) StepFrame -= LastNight-Hold;
+    }
     const int32 Index = FMath::Max(0,StepFrame-1)/Hold;
     const int32 Count = Sequence ? Steps+1 : UE_ARRAY_COUNT(Views);
+    if (bLumen && !Sequence && Index>=Count && Index<Count+2)
+    {
+        // Exercise the same volume / projection change as V without
+        // changing sun height, flight time or weather between views.
+        const bool Native = Index>Count;
+        if (StepFrame%Hold==1)
+        {
+            if (!Native)
+            {
+                bWing = true;
+                Select(Preset::MarineLayer,0,16.6,false,true);
+                Weather->bPaused = true;
+                bOverlay = false;
+            }
+            Weather->SetRenderer(Native?EOpenCloudsRenderer::Volume:EOpenCloudsRenderer::Projection,Weather->Quality);
+        }
+        if (StepFrame%Hold==0)
+        {
+            const auto& Post = Camera->GetCameraComponent()->PostProcessSettings;
+            const FString Label = Native ? TEXT("SwapBack") : TEXT("SwapLow");
+            UE_LOG(LogTemp,Display,TEXT("FlightSwap %s %d %d %d %d %d"),*Label,
+                   Weather->UsesVolume(),Weather->UsesEarthLighting(),Post.bOverride_AutoExposureMethod,
+                   Post.bOverride_AutoExposureApplyPhysicalCameraExposure,Post.bOverride_AutoExposureBias);
+            FScreenshotRequest::RequestScreenshot(Output/Label+TEXT(".png"),false,false);
+        }
+        return;
+    }
     if (Index >= Count)
     {
         if (StepFrame>=Count*Hold+6) FPlatformMisc::RequestExit(false);
@@ -131,6 +177,14 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
         }
         else Weather->Seek(Sample.Seconds);
         if (bFlight) FlightView();
+    }
+    // Confirm actual render passes in a separate editor run. Project flags
+    // alone can report Lumen even when the engine has fallen back.
+    if (bLumen && !Sequence && StepFrame%Hold==35 &&
+        (!FCString::Strcmp(Sample.Name,TEXT("AboveDeck")) || !FCString::Strcmp(Sample.Name,TEXT("FogGround"))))
+    {
+        UE_LOG(LogTemp,Display,TEXT("FlightProfile %s"),Sample.Name);
+        GEngine->Exec(GetWorld(),TEXT("ProfileGPU"));
     }
     if (StepFrame>0 && StepFrame%Hold==0)
     {

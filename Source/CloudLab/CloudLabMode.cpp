@@ -2,6 +2,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -198,25 +199,40 @@ void ACloudLabMode::Tick(float Seconds)
             Climate += (Sky-Tint)*.85f;
             Climate.A = .038f+.079f*Mist;
         }
-        if (Weather->UsesEarthLighting())
-        {
-            // This sample uses fixed exposure. Give it a repeatable day/night
-            // curve without changing camera settings in the reusable plugin.
-            const double Gain = Weather->EmissionScale(State.SunDirection.Z);
-            const double Bias = 1.5*(1-State.Daylight)-std::log2(Gain);
-            auto& Post = Camera->GetCameraComponent()->PostProcessSettings;
-            Post.bOverride_AutoExposureMethod = true;
-            Post.AutoExposureMethod = AEM_Manual;
-            Post.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-            Post.AutoExposureApplyPhysicalCameraExposure = false;
-            Post.bOverride_AutoExposureBias = true;
-            Post.AutoExposureBias = float(Bias);
-            Climate.R *= Gain;
-            Climate.G *= Gain;
-            Climate.B *= Gain;
-        }
+        ApplyExposure(Player,State,Climate);
         Terrain->SetVectorParameterValue(TEXT("Climate"),Climate);
     }
+}
+
+// CloudLab owns this camera. Release its HDR overrides when switching
+// renderer. The sky itself never writes exposure settings.
+void ACloudLabMode::ApplyExposure(APlayerController* Player, const FOpenCloudsSample& State, FLinearColor& Climate)
+{
+    auto& Post = Camera->GetCameraComponent()->PostProcessSettings;
+    const bool Earth = Weather->UsesEarthLighting();
+    const bool WasEarth = Post.bOverride_AutoExposureBias;
+    if (Earth!=WasEarth)
+    {
+        Post.bOverride_AutoExposureMethod = Earth;
+        Post.bOverride_AutoExposureApplyPhysicalCameraExposure = Earth;
+        Post.bOverride_AutoExposureBias = Earth;
+    }
+    const double Gain = Earth ? Weather->EmissionScale(State.SunDirection.Z) : 1.;
+    const float Bias = Earth ? float(1.5*(1-State.Daylight)-std::log2(Gain)) : 0;
+    // Discard bright cloud history on a hard time-of-day or renderer cut.
+    const bool SunCut = !LastSun.IsZero() && FVector::DotProduct(LastSun,State.SunDirection)<0.95;
+    LastSun = State.SunDirection;
+    if ((SunCut || Earth!=WasEarth || (Earth && FMath::Abs(Bias-Post.AutoExposureBias)>2)) &&
+        Player->PlayerCameraManager)
+        Player->PlayerCameraManager->SetGameCameraCutThisFrame();
+    if (!Earth) return;
+
+    Post.AutoExposureMethod = AEM_Manual;
+    Post.AutoExposureApplyPhysicalCameraExposure = false;
+    Post.AutoExposureBias = Bias;
+    Climate.R *= Gain;
+    Climate.G *= Gain;
+    Climate.B *= Gain;
 }
 
 void ACloudLabMode::Capture()

@@ -33,6 +33,7 @@ private:
     bool bWing = true;
     double HeldAltitude = -1;
     FRotator Look = FRotator::ZeroRotator;
+    FVector LastSun = FVector::ZeroVector;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Terrain;
     FString Output;
     int32 Frame = 0;
@@ -51,6 +52,7 @@ private:
     void Setup(APlayerController* Player);
     void Control(int32 Action);
     void Input(APlayerController* Player, float Seconds);
+    void ApplyExposure(APlayerController* Player, const FOpenCloudsSample& State, FLinearColor& Climate);
     void Capture();
 #if WITH_EDITOR
     bool bRange = false;

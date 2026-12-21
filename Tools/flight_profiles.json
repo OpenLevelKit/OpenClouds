@@ -1,4 +1,9 @@
 {
   "Near": "r.VolumetricRenderTarget.Mode 0,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8",
-  "CloseUp": "r.VolumetricRenderTarget.Mode 1,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8"
+  "CloseUp": "r.VolumetricRenderTarget.Mode 1,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8",
+  "DistanceFields": "-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=True",
+  "Lighting": {
+    "Screen": "r.ScreenPercentage 100,r.Lumen.HardwareRayTracing 0,r.DynamicGlobalIlluminationMethod 0,r.ReflectionMethod 2",
+    "Lumen": "r.ScreenPercentage 100,r.Lumen.HardwareRayTracing 0,r.DynamicGlobalIlluminationMethod 1,r.ReflectionMethod 1"
+  }
 }

@@ -55,18 +55,28 @@ def schedule(scenes, modes, pair):
 
 
 def variants(choice, suite):
-    if suite == "flight" and choice != "Projection":
+    if suite in ("flight", "lighting"):
         if choice not in MODES:
             raise ValueError("Select a single quality tier")
-        commands = json.loads(Path(__file__).with_name("flight_profiles.json").read_text(encoding="utf-8"))
+        profiles = json.loads(Path(__file__).with_name("flight_profiles.json").read_text(encoding="utf-8"))
+        if suite == "lighting":
+            if choice == "Projection":
+                raise ValueError("Lighting comparison requires native clouds")
+            flags = ["-CloudEarth", profiles["DistanceFields"]]
+            return {choice+label: (choice, [*flags, "-ExecCmds=" + profiles["Near"] + "," + settings])
+                    for label, settings in profiles["Lighting"].items()}
+        if choice == "Projection":
+            return {"Projection"+level: (level, ["-CloudProjection"]) for level in MODES[1:]}
         return {choice: (choice, []), **{
-            choice+label: (choice, ["-ExecCmds=" + command]) for label, command in commands.items()
+            choice+label: (choice, ["-ExecCmds=" + profiles[label]]) for label in ("Near", "CloseUp")
         }}
     return {name: (name, []) for name in (MODES if choice == "Compare" else (choice,))}
 
 
 def check_commands(text, extra):
     for arg in extra:
+        if not arg.startswith("-ExecCmds="):
+            continue
         for command in arg.removeprefix("-ExecCmds=").split(","):
             key, value = command.split()
             if f'{key} = "{value}"' not in text:
@@ -84,7 +94,7 @@ def profile(editor, project, choice, pairs, suite):
     if suite == "liquid":
         options = {"above":["-CloudFlight"], "inside":["-CloudInterior"],
                    "fog":["-CloudFog"], "bank":["-CloudFog","-CloudBank"]}
-    if suite == "flight":
+    if suite in ("flight", "lighting"):
         options = {"above":["-CloudFlight"], "crest":["-CloudCrest"], "inside":["-CloudInterior"]}
     settings = variants(choice, suite)
     modes = tuple(settings)
@@ -113,12 +123,19 @@ def profile(editor, project, choice, pairs, suite):
             row = re.search(r"Sky study 1920 x 1080 / (\d+) streak budget / ([0-9.]+) mm/h / ([0-9.]+) m / ([0-9.]+) g/m3", text)
             if len(new) != 1 or not row or re.search(r"Error:|Fatal:|Failed to compile Material|Ensure condition", text):
                 raise ValueError("Check capture, resolution, material and weather")
-            expected = "projection" if quality == "Projection" else "volume"
-            budget = {"Projection":2048,"Economy":1024,"Balanced":4096,"High":8192}
-            if (f"CloudLab renderer {expected}" not in text or int(row[1]) != budget[quality]
+            projected = "-CloudProjection" in flags
+            expected = "projection" if projected else "volume"
+            tier = "Balanced" if quality == "Projection" else quality
+            budget = {"Economy":1024,"Balanced":4096,"High":8192}[tier]
+            if projected:
+                budget = min(2048, budget)
+            light = "earth" if suite == "lighting" else "default"
+            if (f"CloudLab renderer {expected}" not in text or int(row[1]) != budget
+                    or f"CloudLab lighting {light} quality {MODES.index(tier)-1}" not in text
+                    or (suite == "lighting" and "r.GenerateMeshDistanceFields:1" not in text)
                     or float(row[2]) != (36 if detail == "rain" else 0)):
                 raise ValueError("Incorrect renderer, streak budget or rainfall")
-            if suite in ("liquid", "flight"):
+            if suite in ("liquid", "flight", "lighting"):
                 height, mass = map(float, row.group(3, 4))
                 expected = {"above":(850, 0), "crest":(638.193, 0), "inside":(390.18, .2446), "fog":(22, .038), "bank":(22, .095)}
                 z, q = expected[detail]
@@ -141,6 +158,6 @@ def profile(editor, project, choice, pairs, suite):
 
 if __name__ == "__main__":
     editor, project, mode, pairs, *arg = sys.argv[1:]
-    if arg and arg not in (["liquid"], ["flight"], ["weather"]):
-        raise ValueError("Expected liquid, flight or weather")
+    if arg and arg not in (["liquid"], ["flight"], ["lighting"], ["weather"]):
+        raise ValueError("Expected liquid, flight, lighting or weather")
     profile(Path(editor), Path(project), mode, int(pairs), arg[0] if arg else "weather")

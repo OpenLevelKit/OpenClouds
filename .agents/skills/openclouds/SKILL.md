@@ -19,7 +19,7 @@ For a known distance or replay use [visibility keys](../../../Docs/Visibility.md
 
 For a flight, compare paths from 39,000 cm upwards and along the wing. Read [the lighting limits](../../../Docs/Scattering.md). LiquidSunTransmission is a direct ray from the sample. ColumnDirect, ColumnDiffuse and ColumnReflected describe the full column at the sample’s horizontal position. Never use the display brightness or a weather sample to assert a clear path through solid objects. Use a trace where appropriate. For local games, SetPlayerRainExposure scales streaks for one player without changing hydrology or the shared sky.
 
-For [Earth lighting](../../../Docs/EarthLighting.md) read bVolume and bEarthLighting on the actual sky. Check camera exposure and confirm the intended actor before using SetCloudLighting. Report the active mode, preserve the clock and keep the default lighting when the scene uses fixed low exposure. Projection stays on the default scale.
+For [Earth lighting](../../../Docs/EarthLighting.md) read bVolume and bEarthLighting on the actual sky. Check camera exposure and confirm the intended actor before using SetCloudLighting. Report the active mode, preserve the clock and keep the default lighting when the scene uses fixed low exposure. Projection stays on the default scale. For a desktop Lumen flight run `./Tools/capture.ps1 -Mode Volume -Flight -Lumen -Earth -Near` on a built editor. Require the GPU pass checks at both cameras, the night cut and the renderer switch before reporting that configuration. Identify output resolution, screen percentage and tracing mode.
 
 ## Preview and edit
 

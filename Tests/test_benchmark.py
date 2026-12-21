@@ -33,8 +33,32 @@ class Benchmark(unittest.TestCase):
             check_commands(log, flags)
             with self.assertRaises(ValueError):
                 check_commands(log.replace('"8"', '"2"'), flags)
-        self.assertEqual(variants("Projection", "flight"), {"Projection": ("Projection", [])})
+        projected = variants("Projection", "flight")
+        self.assertEqual(tuple(projected), ("ProjectionEconomy", "ProjectionBalanced", "ProjectionHigh"))
+        for name, (tier, flags) in projected.items():
+            self.assertEqual(name, "Projection"+tier)
+            self.assertEqual(flags, ["-CloudProjection"])
+            check_commands("", flags)
         self.assertTrue(all(not flags for _, flags in variants("Compare","liquid").values()))
+
+    def test_paired_lighting(self):
+        controls = variants("Balanced", "lighting")
+        self.assertEqual(tuple(controls), ("BalancedScreen", "BalancedLumen"))
+        for label, gi, reflections in (("Screen", 0, 2), ("Lumen", 1, 1)):
+            tier, flags = controls["Balanced"+label]
+            self.assertEqual(tier, "Balanced")
+            self.assertEqual(flags[0], "-CloudEarth")
+            self.assertIn("r.GenerateMeshDistanceFields=True", flags[1])
+            command = flags[2]
+            self.assertIn("r.VolumetricRenderTarget.Mode 0", command)
+            self.assertIn("r.ScreenPercentage 100", command)
+            self.assertIn("r.Lumen.HardwareRayTracing 0", command)
+            self.assertIn(f"r.DynamicGlobalIlluminationMethod {gi}", command)
+            self.assertIn(f"r.ReflectionMethod {reflections}", command)
+            with self.assertRaises(ValueError):
+                check_commands("", flags)
+        with self.assertRaises(ValueError):
+            variants("Projection", "lighting")
 
     def test_steady_frames_only(self):
         with tempfile.TemporaryDirectory() as folder:

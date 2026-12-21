@@ -11,6 +11,35 @@ ELEVATIONS = dict(BareSun=90, BareMoon=90, Zenith=90, High=60, Mid=30, Low=7.5,
                   Deck=90, Moon=90, Repeat=90)
 
 
+def verify_night(earth, wing, scene, white):
+    require(len(wing) == len(scene) == len(white) == 68, "Night history is incomplete")
+    require(min(scene) > 1 and max(scene) < min(105, scene[-1]+25) and max(white) < .01, "Cloud flash at night")
+    require(max(wing)<160 and abs(wing[64]-wing[-1]) < 12, "Stale daylight on the wing")
+    if earth:
+        require(min(wing)>10 and max(abs(x-wing[-1]) for x in wing)<32, "HDR cut on the wing")
+
+
+def verify_lumen(text):
+    # Reject configuration echoes, detached profile dumps and silent fallbacks.
+    profiles = re.findall(r"FlightProfile (\w+)", text)
+    require(profiles == ["AboveDeck", "FogGround"], "Missing Lumen profiles")
+    require("r.GenerateMeshDistanceFields:1" in text and 'r.Lumen.HardwareRayTracing = "0"' in text,
+            "Expected software tracing conditions")
+    for view in profiles:
+        part = text.split("FlightProfile " + view)[1]
+        part, end, _ = part.partition("FlightSample " + view)
+        require(end and "FlightProfile " not in part, "Profile and camera do not match")
+        rows = [line for line in part.splitlines() if "LogRHI: Display:" in line and " ms " in line]
+        required = ["LumenSceneLighting", "LumenScreenProbeGather", "LumenReflections", "TraceVoxels",
+                    "DiffuseIndirectComposite(DiffuseIndirect=ScreenProbeGather) 1920x1080"]
+        if view == "AboveDeck":
+            required += ["VolumetricCloud", "VolumetricCloudShadow"]
+        for event in required:
+            require(any(re.search(r"\b"+re.escape(event)+r"\b", line) for line in rows),
+                    f"{view} missing GPU pass {event}")
+    print("Lumen GI and reflections ran at the cloud deck and runway at full screen percentage")
+
+
 def validate(text):
     captures = re.findall(r"LightSample (\w+) ([\d.]+) ([\d.]+) ([\d.]+)", text)
     require([row[0] for row in captures] == list(ELEVATIONS), "Incomplete HDR measurement")

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from check_light import validate, ELEVATIONS
+from check_light import validate, verify_lumen, verify_night, ELEVATIONS
 from render_columns import day_sensitivity, field_results
 from check_irradiance import columns, compare, grid, read
 
@@ -46,6 +46,37 @@ class LightTests(unittest.TestCase):
                         rows[:-1]+["LightSample Repeat 0 0 1.2"]):
                 with self.assertRaises(ValueError):
                     validate("\n".join(bad))
+
+    def test_lumen_requires_actual_passes_in_both_cameras(self):
+        lines = ["r.GenerateMeshDistanceFields:1", 'r.Lumen.HardwareRayTracing = "0"']
+        for view in ("AboveDeck", "FogGround"):
+            lines.append("FlightProfile " + view)
+            for event in ("VolumetricCloud", "VolumetricCloudShadow", "LumenScreenProbeGather",
+                          "LumenSceneLighting", "LumenReflections", "TraceVoxels(Scene)",
+                          "DiffuseIndirectComposite(DiffuseIndirect=ScreenProbeGather) 1920x1080"):
+                lines.append("LogRHI: Display:   0.015 ms   "+event)
+            lines.append("FlightSample " + view)
+        log = "\n".join(lines)
+        with redirect_stdout(io.StringIO()):
+            verify_lumen(log)
+        for token in ("LumenReflections", "LumenScreenProbeGather", "VolumetricCloud", "TraceVoxels",
+                      "1920x1080", "FlightSample AboveDeck", "FlightProfile FogGround"):
+            with self.assertRaises(ValueError):
+                verify_lumen(log.replace(token, "fallback", 1))
+
+    def test_night_jump(self):
+        wings, sky, saturated = [45.]*68, [31.]*68, [0.]*68
+        verify_night(True, wings, sky, saturated)
+        for metric, frame, value in ((sky, 1, 184.), (sky, 0, 73.), (saturated, 16, .2),
+                                     (wings, 1, 145.),
+                                     (wings, 64, 59.), (wings, 63, 0.)):
+            previous = metric[frame]
+            metric[frame] = value
+            with self.assertRaises(ValueError):
+                verify_night(True, wings, sky, saturated)
+            metric[frame] = previous
+        with self.assertRaises(ValueError):
+            verify_night(False, wings[:-1], sky, saturated)
 
     def test_field_profiles(self):
         rows = ["LightGrid 12 9.2 0 0 900 1000 1 0 193 377"] + [

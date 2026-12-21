@@ -12,6 +12,38 @@ In a game, start at noon with **Clear**. Use one managed Open Cloud Sky with a l
 - In C++ call `Sky->SetEarthLighting(true)`. Sample the weather as usual. To match existing camera-facing effects to the change in brightness, multiply their artistic radiance by `Sky->EmissionScale(Sample.SunDirection.Z)`. Leave opacity and extinction alone.
 - From [Unreal MCP](Automation.md), inspect the actor and use **SetCloudLighting** on a managed native sky. The forecast stays the same.
 
+## Fly with Lumen
+
+![Golden hour over the marine layer in a native Lumen run](Views/EarthSunset.webp)
+
+To test a game using [Lumen](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine), start with the native volume. In this Windows test we enabled [mesh distance fields for software tracing](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine). We used a deferred desktop renderer, D3D12 SM6 and 100% screen percentage at 1920 × 1080. After building the editor target run both commands, first with normal lighting, then with the outdoor light scale and the [Near profile](Performance.md#tune-a-native-flight-camera).
+
+```powershell
+./Tools/capture.ps1 -Mode Volume -Flight -Lumen
+./Tools/capture.ps1 -Mode Volume -Flight -Lumen -Earth -Near
+```
+
+The test captures GPU passes over the deck and again at the airfield. It checks for Lumen scene lighting, screen probe gather, voxel tracing, the full-size indirect diffuse composite and Lumen reflections. The first profile also requires volumetric cloud rendering and cloud shadows. A control with screen space reflections alone looked plausible and failed the GPU check. These passes establish that the renderer features ran together. They cannot establish the exact light path of each pixel. The test does not cover hardware tracing, stereo, consoles or a different landscape.
+
+### A sudden jump to night
+
+| Old capture at frame 65 | Updated capture at frame 65 |
+| --- | --- |
+| ![The white wing retained sunset light at night](Views/Afterglow.webp) | ![A dim wing against the night sky after the same jump](Views/ClearedHistory.webp) |
+
+A camera jumps from solar hour 18.26 to 0 at the same position. The [Sky Light](https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-lights-in-unreal-engine) normally builds a reflection capture over multiple frames. The sudden increase in camera sensitivity revealed stale light on the wing. Lumen's history extended the effect. In a diagnostic run with time slicing off, the wing was already within one luma level of its eventual brightness at the second frame. With time slicing on and dynamic GI off it still clipped at frame 16.
+
+The managed live skylight now reduces its contribution after a greater than fourfold drop in estimated illumination. The temporary multiplier uses the ratio of new to prior light scales. The guard covers a partial capture and a full refresh, **32 game frames** at two cube faces per frame in this UE 5.9 build. It depends on the actor ticking and the renderer updating. Pausing rendering, freezing the capture or changing engine scheduling can break that assumption. Keep the actor ticking during time changes. Fixed cubemaps, time slicing turned off and externally managed lights do not need this local correction.
+
+In your camera, signal a cut when jumping between widely separated sun angles or radically different exposure settings. CloudLab calls `SetGameCameraCutThisFrame` to discard the old volume history. It also releases its camera overrides on the portable renderer. The sample never disables time slicing or speeds up Lumen globally. Gradual changes still benefit from accumulation.
+
+The [regression](../Tools/check_flight.py) samples a fixed part of the wing, white pixel coverage and the whole image on frames 1–65, 128, 256 and 512. It switches to projection and back and checks both the exposure flags and the recovered image. These numbers describe displayed brightness on a 0–255 scale at a particular camera, independent of the lux measurements below.
+
+| Earth lighting with Lumen | Wing at frame 65 | Wing at frame 512 |
+| --- | ---: | ---: |
+| Before | 226.1 | 44.5 |
+| With local guard and camera cut | 44.5 | 44.5 |
+
 ## From lamp to cloud
 
 [Unreal directional lights](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-physical-lighting-units-in-unreal-engine) specify direct normal illuminance. These settings follow [Epic’s Earth references](https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-in-unreal-engine).

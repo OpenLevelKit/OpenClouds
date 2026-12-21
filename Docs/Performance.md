@@ -45,6 +45,8 @@ For [the website film](https://openlevelkit.dev/plugins/openclouds/#flight), add
 
 Try [Earth lighting](EarthLighting.md) on a native volume using `./Tools/capture.ps1 -Mode Volume -Flight -Earth`. Run `./Tools/capture.ps1 -Mode Volume -Meter` to check the HDR gray card before judging the displayed image.
 
+For a project using software Lumen, [check the actual GPU passes](EarthLighting.md#fly-with-lumen) and measure how the lighting recovers after a hard cut.
+
 ### Tune a native flight camera
 
 For an aircraft that actually enters the clouds, start with **Near** on Balanced. [Epic's quality modes](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-component-in-unreal-engine) support opaque intersections in modes 0 and 1. These profiles share the same cloud material and use the same sun, camera and density. They trade ray length and resolution against cost.

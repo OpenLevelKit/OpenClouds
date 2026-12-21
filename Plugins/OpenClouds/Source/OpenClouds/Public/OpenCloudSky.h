@@ -247,6 +247,10 @@ private:
     UPROPERTY(Transient) TArray<FOpenCloudsRainView> SplitRain;
     TMap<TWeakObjectPtr<APlayerController>,double> PlayerExposure;
     bool bNative = false;
+    double PreviousSkyGain = 1;
+    double StaleSkyGain = 1;
+    uint64 RestoreSkyFrame = 0;
+    float LiveAmbient(double Gain);
     FVector Observer() const;
     bool TraceRoof(FVector PositionCm, FVector DropVelocity, AActor* IgnoreActor) const;
     void UpdateWeather();

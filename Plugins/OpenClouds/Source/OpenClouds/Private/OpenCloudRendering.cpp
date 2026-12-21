@@ -4,6 +4,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "OpenCloudParameters.h"
 
@@ -14,6 +15,12 @@ namespace
 {
 constexpr double EarthSunLux = 120000.0;
 constexpr double GameSunLux = 6.9;
+constexpr double MoonLux = 0.26;
+
+double SolarGain(double Height, double NightLux)
+{
+    return OpenClouds::Blend(NightLux,EarthSunLux,OpenClouds::Ease(-0.08,0.27,Height))/GameSunLux;
+}
 
 // Replenish scattering missed by the finite native march. This maps a
 // lower-face flux into this material's units. See the paired HDR sweeps in
@@ -37,13 +44,37 @@ double AOpenCloudSky::EmissionScale(double SunHeight) const
 {
     // Preserve the approximate brightness of the artistic terms relative to
     // daylight. Keep the night scale and all optical depths unchanged.
-    return UsesEarthLighting() && FMath::IsFinite(SunHeight) ? OpenClouds::Blend(1,EarthSunLux/GameSunLux,
-        OpenClouds::Ease(-0.08,0.27,SunHeight)) : 1.0;
+    return UsesEarthLighting() && FMath::IsFinite(SunHeight) ? SolarGain(SunHeight,GameSunLux) : 1.0;
+}
+
+// Real-time sky reflections can still contain the previous sun after an
+// abrupt hour change. Only attenuate this actor's live capture. Never
+// change engine-wide time slicing or the player's exposure.
+float AOpenCloudSky::LiveAmbient(double Gain)
+{
+    static const auto* Slicing = IConsoleManager::Get().FindTConsoleVariableDataInt(
+        TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"));
+    if (PreviousSkyGain>4*Gain && IsActorTickEnabled() && HasActorBegunPlay() &&
+        Slicing && Slicing->GetValueOnGameThread()>0 && SkyLight->IsRealTimeCaptureEnabled())
+    {
+        // Allow one partial plus one full capture. In 5.9 the cycle has
+        // 12 stages, two of which can each take up to six frames.
+        StaleSkyGain = GFrameCounter<RestoreSkyFrame ? FMath::Max(StaleSkyGain,PreviousSkyGain) : PreviousSkyGain;
+        static const auto* Faces = IConsoleManager::Get().FindTConsoleVariableDataInt(
+            TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice.SkyCloudCubeFacePerFrame"));
+        const int32 Batch = Faces ? FMath::Clamp(Faces->GetValueOnGameThread(),1,6) : 1;
+        RestoreSkyFrame = GFrameCounter+2*(10+2*FMath::DivideAndRoundUp(6,Batch));
+    }
+    PreviousSkyGain = Gain;
+    if (GFrameCounter>=RestoreSkyFrame || !IsActorTickEnabled() || !SkyLight->IsRealTimeCaptureEnabled())
+        return AmbientScale;
+    return AmbientScale*float(FMath::Min(1.,Gain/StaleSkyGain));
 }
 
 void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
 {
     if (!bManageSunAndSkyLight) return;
+    const float Ambient = LiveAmbient(UsesEarthLighting() ? SolarGain(F.sun.z,MoonLux) : 1.);
     const FVector ToSun(F.sun.x,F.sun.y,F.sun.z);
     Sun->SetWorldRotation((-ToSun).Rotation());
     Moon->SetWorldRotation(ToSun.Rotation());
@@ -53,9 +84,9 @@ void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
         // handles local shade. Keep directional irradiance independent of the eye.
         Sun->SetIntensity(float(EarthSunLux*OpenClouds::Ease(-0.20,-0.08,F.sun.z)));
         Sun->SetLightColor(FLinearColor::White);
-        Moon->SetIntensity(float(0.26*OpenClouds::Ease(-0.20,-0.08,-F.sun.z)));
+        Moon->SetIntensity(float(MoonLux*OpenClouds::Ease(-0.20,-0.08,-F.sun.z)));
         Moon->SetLightColor(FLinearColor::White);
-        SkyLight->SetIntensity(AmbientScale);
+        SkyLight->SetIntensity(Ambient);
         SkyLight->SetLightColor(FLinearColor::White);
         return;
     }
@@ -66,7 +97,7 @@ void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
     Sun->SetLightColor(Four(1,0.91-0.32*LowSun,0.77-0.48*LowSun,1));
     Moon->SetIntensity(float(0.26*Night*(1-0.72*Shade)));
     Moon->SetLightColor(FLinearColor(0.48f,0.64f,1.f));
-    SkyLight->SetIntensity(float(AmbientScale*(bNative && !ReflectionSource ? 1.6 : 1.17)*
+    SkyLight->SetIntensity(float(Ambient*(bNative && !ReflectionSource ? 1.6 : 1.17)*
         (0.23+0.77*F.daylight)*(1-0.59*Shade)));
     SkyLight->SetLightColor(Four(1-0.5*Night,1-0.32*Night-0.21*LowSun,1-0.37*LowSun,1));
 }

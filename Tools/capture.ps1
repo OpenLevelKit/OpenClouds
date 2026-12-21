@@ -15,6 +15,7 @@ param(
     [switch]$FlightSequence,
     [switch]$FlightLap,
     [switch]$Grain,
+    [switch]$Lumen,
     [switch]$Dense,
     [switch]$Near,
     [switch]$CloseUp,
@@ -48,6 +49,7 @@ if ($LightSweep -or $Columns) { $Meter=$true }
 if ((@($Optics,$Meter,$Split,$Grain,$Flight,$FlightSequence,$FlightLap,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
 if ($Quality -ne 'Balanced') { $Render+="-Cloud$Quality" }
 $Checks=@()
+$Commands=$null
 if ($Sequence) {
     $Render+='-CloudSequence'
     $Checks+='--sequence'
@@ -94,16 +96,27 @@ if ($Grain) {
     $Render+='-CloudGrain'
     $Validator='check_grain.py'
 }
+if ($CloseUp -or $Near -or $Lumen) {
+    $Profiles=Get-Content -LiteralPath "$PSScriptRoot/flight_profiles.json" -Raw|ConvertFrom-Json
+}
 if ($CloseUp -or $Near) {
     if ($CloseUp -and $Near) { throw 'Choose a single flight profile.' }
     if ($Mode -ne 'Volume' -or !($Flight -or $FlightLap -or $FlightSequence -or $Grain)) {
         throw 'Near and CloseUp require native flight views.'
     }
     # Opt in only in this offscreen process. The plugin never changes global sampling.
-    $Profiles=Get-Content -LiteralPath "$PSScriptRoot/flight_profiles.json" -Raw|ConvertFrom-Json
     $Commands=if ($CloseUp) { $Profiles.CloseUp } else { $Profiles.Near }
-    $Render+="-ExecCmds=$Commands"
 }
+if ($Lumen) {
+    if (!$Flight -or $Mode -ne 'Volume') { throw 'Use Lumen with native Flight views.' }
+    $Render+='-CloudLumenCheck'
+    $Render+=$Profiles.DistanceFields
+    $Commands=(@($Commands,'r.ProfileGPU.ShowUI false','r.ProfileGPU.ThresholdPercent 0',
+        $Profiles.Lighting.Lumen) |
+        Where-Object {$_}) -join ','
+    $Checks+='--lumen'
+}
+if ($Commands) { $Render+="-ExecCmds=$Commands" }
 Write-Output "Private capture $Run"
 & "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File -game -windowed -ForceRes -ResX=1920 -ResY=1080 `
     -RenderOffscreen -NoTextureStreaming -unattended -NoP4 -nosound -nosplash -NoCrashDialog -NoLiveCoding `
@@ -114,11 +127,11 @@ $Tier=@{Economy=0; Balanced=1; High=2}[$Quality]
 if (!(Select-String -LiteralPath "$Folder/editor.log" -Quiet -SimpleMatch "CloudLab lighting $Light quality $Tier")) {
     throw 'Unexpected light mode or quality.'
 }
-if ($Near -or $CloseUp) {
+if ($Commands) {
     foreach ($Setting in $Commands.Split(',')) {
         $Key,$Value=$Setting.Split(' ')
         if (!(Select-String -LiteralPath "$Folder/editor.log" -Quiet -SimpleMatch "$Key = `"$Value`"")) {
-            throw 'Flight sampling settings did not apply.'
+            throw 'Flight rendering settings did not apply.'
         }
     }
 }

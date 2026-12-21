@@ -7,6 +7,7 @@ import sys
 from PIL import Image, ImageChops, ImageStat
 
 from check_capture import require, check_renderer
+from check_light import verify_lumen, verify_night
 
 STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Crest Inversion InCloud "
           "InCloudClearView LowerCloud BelowDeck LowFog Return Breakout Ascending FogGround FogOff "
@@ -56,9 +57,39 @@ def change(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)/3
 
 
-def check(folder, mode, sequence, lap=False):
+def check_transition(folder, text):
+    earth = "CloudLab lighting earth" in text
+    # Watch every frame until the ordinary still. Late frames distinguish
+    # an exposure error from stale lighting that eventually recovers.
+    probes = [f"NightProbe{i:03d}" for i in range(1,65)]
+    probes.extend(["AboveNight", "NightProbe128", "NightProbe256", "NightProbe512"])
+    wing, scene, white = [], [], []
+    for name in probes:
+        with Image.open(folder / (name+".png")) as im:
+            require(im.size == (1920,1080), "Night probe size")
+            level = im.convert("L")
+            scene.append(ImageStat.Stat(level).mean[0])
+            wing.append(ImageStat.Stat(level.crop((1400,835,1630,933))).mean[0])
+            white.append(sum(level.histogram()[240:])/(1920*1080))
+    print(f"Night wing {wing[0]:.1f} to {wing[64]:.1f}, settled {wing[-1]:.1f}, "
+          f"peak white area {100*max(white):.3f}%")
+    verify_night(earth, wing, scene, white)
+    switches = re.findall(r"FlightSwap (\w+) ([01] [01] [01] [01] [01])", text)
+    require(switches == [("SwapLow","0 0 0 0 0"),("SwapBack","1 1 1 1 1" if earth else "1 0 0 0 0")],
+            "Renderer or exposure overrides did not switch")
+    before = image(folder,"AboveDeck")
+    low = image(folder,"SwapLow")
+    back = image(folder,"SwapBack")
+    require(40 < ImageStat.Stat(low.convert("L")).mean[0] < 242, "Projection exposure after V")
+    require(change(before, low)>6 and change(before, back)<10, "Failed to restore flight view")
+
+
+def check(folder, mode, sequence, lap=False, lumen=False):
     log_text = (folder / "editor.log").read_text(encoding="utf-8", errors="replace")
     check_renderer(log_text, mode)
+    if lumen:
+        verify_lumen(log_text)
+        check_transition(folder, log_text)
     samples = read_samples(log_text, sequence, lap)
     if sequence:
         previous = None
@@ -112,4 +143,4 @@ def check(folder, mode, sequence, lap=False):
 
 if __name__ == "__main__":
     full_lap = "--lap" in sys.argv[3:]
-    check(Path(sys.argv[1]), sys.argv[2], full_lap or "--sequence" in sys.argv[3:], full_lap)
+    check(Path(sys.argv[1]), sys.argv[2], full_lap or "--sequence" in sys.argv[3:], full_lap, "--lumen" in sys.argv[3:])
