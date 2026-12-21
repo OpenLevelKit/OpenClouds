@@ -33,6 +33,12 @@ With the default mass expect about 336.36 m and 0.05. The [column model](Optics.
 
 To test an [authored visibility sequence](Visibility.md), use CoastalFog with `liquid.fogRangesMetres` set to `[100, 200]` and `liquid.fogSampleSeconds` set to 60. Read at 0, 60 and then 30 seconds. Expect 100, 200 and 133.33 m. The midpoint follows linear extinction. Repeat the path test for each of these ranges.
 
+### Reproduce the moving bank
+
+> Use the local OpenClouds editor MCP tools in read-only mode. Check their schemas. Match the CloudLab runway at 1,250 seconds with CoastalFog, 8 m/s wind at heading 0, fog mass 0.095 g/m³, bank radius 260 m, initial centre (-880, 0) m and fog wind fraction 0.075. Keep other defaults. Use PlanClouds at (-43000, 0, 2200) cm and PlanCloudPath from there to points 100, 200 and 400 metres along +X. Check validity and report local extinction and each direct percentage. Explain why the camera can be clear with fog ahead. Leave actors and files untouched.
+
+The [readout at +20:50](Visibility.md) should show locally clear air, then 92.4%, 34.3% and 0.6% direct light. The equivalent runtime call is [Sample Liquid Paths](Optics.md#query-a-path). This example is checked by the editor MCP test and the camera regression.
+
 ## Try an editor preview
 
 > In a blank level, list skies. Stop if a placed sky exists or Play is active. Use PreviewClouds for the storm at 990 seconds and keep the returned Id. Use SampleClouds to check its end at 1,800 seconds. Confirm that the original preview time is unchanged. Use ApplyClouds on that preview only to see Nimbostratus at 85 seconds. Then use DiscardClouds on the preview Id and verify that the original list is restored. Do not save.

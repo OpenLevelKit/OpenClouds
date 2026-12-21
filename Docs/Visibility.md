@@ -2,6 +2,19 @@
 
 Start [CloudLab at the airstrip](https://openlevelkit.dev/play/cloudlab/?scene=fog) or run it with `-CloudFog`. The posts are 25 metres apart. Press **G** to clear the fog and **G** again to restore it. Press **E** for a moving bank. Press **B** for **Pallas** and drag the strip from start to end. The recorded range grows from 90 m to 860 m over 30 weather minutes. Play runs at 14× and holds the final reading. Space replays the sequence.
 
+![A clear observer, a distant fog bank and a 0.6% direct reading at 400 metres on the projected runway](Views/BankAheadHUD.webp)
+
+**Local** estimates the optical range if the air at the camera continued unchanged. **Direct light** shows the fraction transmitted through the actual liquid profile along three horizontal paths over the runway centreline. Each starts at eye height and stays fixed when you look around. The labels give distance in metres and direct transmission in percent. They omit light scattered back into the view and the contrast of each post against its background.
+
+Try these two moments with **E**. The clock shows elapsed minutes and seconds while playing a moving bank or a recording.
+
+| Moving bank | Local range | 100 m | 200 m | 400 m |
+| --- | ---: | ---: | ---: | ---: |
+| +12:30, centred at the camera | 135 m | 13.3% | 4.9% | 4.6% |
+| +20:50, centred 300 m ahead | Locally clear | 92.4% | 34.3% | 0.6% |
+
+The second case is a reason to test an entire line of sight. Use the [batch query](Optics.md#query-a-path) to do this in a game. For a uniform example, select **B**. At +15:00 the measured range is 200 m. The 200 m beam passes 5% of its direct light.
+
 ## Choose the input you know
 
 * **A measured or designed distance.** On a **CoastalFog** forecast set **Liquid → Fog Ranges Metres** to one entry, such as 100. For a timed fade add more distances and set **Fog Sample Seconds**. Entries start at weather second zero. Scrub or sample at any time, including in reverse. The forecast holds the last value. These settings also work with **Surface Fog** on other skies.

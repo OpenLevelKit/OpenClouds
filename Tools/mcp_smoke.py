@@ -136,6 +136,17 @@ def through(t):
     return invoke("PlanCloudPath", forecast=bank, startCm=origin, endCm=dict(x=0,y=0,z=12000),
                   seconds=t)["opticalDepth"]
 check(through(0)==0 and abs(through(30)-0.64125)<1.e-6 and through(60)==0, "moving fog path")
+# Match the airstrip HUD at +20:50. The eye is clear and the far beam is almost gone.
+runway = dict(preset="CoastalFog", headingDegrees=0, windMetresPerSecond=8,
+              liquid=dict(fogBankRadiusMetres=260, fogBankCentreMetres=dict(x=-880,y=0),
+                          fogGramsPerCubicMetre=.095, fogWindFraction=.075))
+eye = dict(x=-43000,y=0,z=2200)
+local = invoke("PlanClouds", forecast=runway, seconds=1250, offset=eye)["weather"]
+check(local["liquidExtinctionPerMetre"] == 0, "airstrip observer outside bank")
+for metres, fraction in ((100,.9238558), (200,.3427428), (400,.0060710)):
+    target = dict(eye, x=eye["x"]+100*metres)
+    beam = invoke("PlanCloudPath", forecast=runway, seconds=1250, startCm=eye, endCm=target)
+    check(beam["bValid"] and abs(beam["directTransmission"]-fraction) < 1.e-6, "airstrip beams")
 invalid = dict(preset="MarineLayer", liquid=dict(effectiveRadiusMicrons=0))
 bad = call("call_tool", toolset_name="OpenCloudsEditor.OpenCloudsToolset", tool_name="PlanCloudPath",
            arguments=dict(forecast=invalid, startCm=origin, endCm=origin))

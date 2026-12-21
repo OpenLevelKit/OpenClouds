@@ -53,7 +53,9 @@ const FView Views[] =
     {TEXT("PallasStart"),0,16.6,false,true,true,false,false,true},
     {TEXT("PallasMiddle"),900,16.6,false,true,true,false,false,true},
     {TEXT("PallasGap"),1530,16.6,false,true,true,false,false,true},
-    {TEXT("PallasEnd"),1800,16.6,false,true,true,false,false,true}
+    {TEXT("PallasEnd"),1800,16.6,false,true,true,false,false,true},
+    {TEXT("PallasHUD"),0,16.6,false,true,true,false,false,true},
+    {TEXT("BankHUD"),1250,16.6,false,true,true,true}
 };
 }
 
@@ -173,7 +175,7 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
             if (Sample.bFlat) Input.Liquid.Relief = 0;
             Weather->SetForecast(Input,Sample.Seconds);
             bWing = Sample.bWing;
-            bOverlay = !Sequence && Index==0;
+            bOverlay = !Sequence && FString(Sample.Name).EndsWith(TEXT("HUD"));
         }
         else Weather->Seek(Sample.Seconds);
         if (bFlight) FlightView();
@@ -193,6 +195,13 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
         const auto State = Weather->SampleWeather(Location);
         UE_LOG(LogTemp,Display,TEXT("FlightSample %s %.3f %.3f %.6f %.3f"),*Name,Sample.Seconds,
                Location.Z*.01,State.LiquidGramsPerCubicMetre,State.LiquidOpticalRangeMetres);
+        if (Sample.bSurface)
+        {
+            Weather->SampleLiquidPaths(Location,RunwayTargets,RunwayBeams);
+            for (const auto& Beam : RunwayBeams)
+                UE_LOG(LogTemp,Display,TEXT("RunwaySample %s %.3f %d %.7f"),*Name,Beam.DistanceMetres,
+                       Beam.bValid,Beam.DirectTransmission);
+        }
         FScreenshotRequest::RequestScreenshot(Output/Name+TEXT(".png"),false,false);
     }
 }

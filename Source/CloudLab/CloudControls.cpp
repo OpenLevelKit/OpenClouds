@@ -241,7 +241,7 @@ void ACloudLabHUD::DrawHUD()
         if (auto* Mode = GetWorld()->GetAuthGameMode<ACloudLabMode>()) Mode->Draw(*Canvas);
 }
 
-void ACloudLabMode::Draw(UCanvas& Canvas) const
+void ACloudLabMode::Draw(UCanvas& Canvas)
 {
     if (!Weather || (!bOverlay && (!Output.IsEmpty() || !FApp::CanEverRender() ||
         FParse::Param(FCommandLine::Get(),TEXT("CloudStudy"))))) return;
@@ -278,10 +278,27 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     const bool Pallas = !Weather->Forecast.Liquid.FogRangesMetres.IsEmpty();
     Text(bFlight ? TEXT("Deck flight") : Pallas ? TEXT("Pallas replay") : bAirfield ? TEXT("Airstrip") : UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
     const bool Fog = State.Preset==EOpenCloudsPreset::CoastalFog || Weather->Forecast.Liquid.bSurfaceFog;
-    if (bFlight || Fog || State.Preset==EOpenCloudsPreset::MarineLayer)
+    const double MOR = State.LiquidOpticalRangeMetres;
+    const FString Range = MOR<=0 ? TEXT("Locally clear") : MOR>10000 ? TEXT("Local >10 km") :
+        FString::Printf(TEXT("Local %.0f m"),MOR);
+    if (bAirfield)
     {
-        const FString Range = State.LiquidOpticalRangeMetres>0 ?
-            FString::Printf(TEXT("%.0f m range"),State.LiquidOpticalRangeMetres) : TEXT("No limit");
+        Weather->SampleLiquidPaths(Camera->GetActorLocation(),RunwayTargets,RunwayBeams);
+        Text(Range,465,32,20,FLinearColor::White);
+        Text(TEXT("Direct light"),625,32,19,Muted);
+        for (int32 I=0; I<RunwayBeams.Num(); ++I)
+        {
+            const auto& Beam = RunwayBeams[I];
+            const double Percent = Beam.DirectTransmission*100;
+            const FString Value = !Beam.bValid ? TEXT("N/A") : Percent<0.1 ? TEXT("<0.1%") :
+                FString::Printf(TEXT("%.1f%%"),Percent);
+            const double X = 748+I*146;
+            Text(FString::Printf(TEXT("%.0f m"),Beam.DistanceMetres),X,32,19,Muted);
+            Text(Value,X+65,32,19,Accent);
+        }
+    }
+    else if (bFlight || Fog || State.Preset==EOpenCloudsPreset::MarineLayer)
+    {
         const bool Textured = State.Preset==EOpenCloudsPreset::MarineLayer && Weather->Forecast.Liquid.Relief>0;
         Text(FString::Printf(TEXT("%02d:%02d    %.0f m %s    %s   %.3f g/m3    %s"),
             Minutes/60,Minutes%60,Camera->GetActorLocation().Z*.01,HeldAltitude>=0?TEXT("HOLD"):TEXT("ALT"),

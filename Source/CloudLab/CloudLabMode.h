@@ -22,7 +22,7 @@ class ACloudLabMode : public AGameModeBase
 public:
     ACloudLabMode();
     virtual void Tick(float Seconds) override;
-    void Draw(UCanvas& Canvas) const;
+    void Draw(UCanvas& Canvas);
 private:
     UPROPERTY(Transient) TObjectPtr<AOpenCloudSky> Weather;
     UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
@@ -30,6 +30,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<AActor> Airfield;
     bool bFlight = false;
     bool bAirfield = false;
+    TArray<FVector> RunwayTargets;
+    TArray<FOpenCloudsPath> RunwayBeams;
     bool bWing = true;
     double HeldAltitude = -1;
     FRotator Look = FRotator::ZeroRotator;

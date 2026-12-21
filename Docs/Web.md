@@ -7,7 +7,7 @@ CloudLab is the Unreal Engine 5.9 sample compiled to WebAssembly. The browser us
 Use a current desktop WebGPU browser with hardware acceleration on HTTPS or loopback. Open the [CloudLab picker](https://openlevelkit.dev/play/cloudlab/) and choose flight, fog, cumulus, tower, rain, sunset or night. Launching downloads the engine and the cooked assets. The documentation alone starts no game. Press R to move under the rain, B to move above it, and drag the time strip to replay its growth. See [all controls](../README.md#run-cloudlab).
 
 - [Flight](https://openlevelkit.dev/play/cloudlab/?scene=flight) follows the wing through 193–570 m of reference cloud. Drag the strip to 28% to look through the cloud and 47% to pass below it. Press **G** to fly into fog. **E** hides the wing and **B** toggles billows.
-- [Fog](https://openlevelkit.dev/play/cloudlab/?scene=fog) looks down a runway. Use **G** for a clear control and **E** for the moving bank. Drag to 750 weather seconds to stand in its centre.
+- [Fog](https://openlevelkit.dev/play/cloudlab/?scene=fog) looks down a runway. Use **G** for a clear control and **E** for the moving bank. Drag to +12:30 to stand in its centre. Try +20:50 to see a [clear observer looking into the bank](Visibility.md). Press **B** for a recorded clearing.
 
 The sample accepts only named scenes and tier choices. For a direct link to a view, append `?scene=tower&tier=forward` to the versioned game folder. Arbitrary command-line arguments from a URL are disabled.
 

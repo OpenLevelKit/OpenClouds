@@ -107,5 +107,11 @@ void ACloudLabMode::AirfieldView()
         Airfield->SetActorLocation(FVector(-43000,0,1780));
     }
     Airfield->SetActorHiddenInGame(false);
-    Camera->SetActorLocationAndRotation(FVector(-43000,0,2200),FRotator(-6,0,0));
+    const FVector Eye(-43000,0,2200);
+    Camera->SetActorLocationAndRotation(Eye,FRotator(-6,0,0));
+    // Virtual beams run horizontally over the centreline at eye height,
+    // independent of where the player looks.
+    RunwayTargets.Reset(3);
+    for (const double Metres : {100.,200.,400.})
+        RunwayTargets.Add(Eye+FVector(Metres*100,0,0));
 }

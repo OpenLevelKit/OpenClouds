@@ -1,5 +1,5 @@
 """Test near geometry, visibility, playback and reference readings on the flight path."""
-from math import cos, log, pi
+from math import cos, exp, log, pi
 from pathlib import Path
 import re
 import sys
@@ -12,7 +12,7 @@ from check_light import verify_lumen, verify_night
 STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Crest Inversion InCloud "
           "InCloudClearView LowerCloud BelowDeck LowFog Return Breakout Ascending FogGround FogOff "
           "BankBehind BankCross BankAhead FlatDeck FlatBreakout "
-          "PallasStart PallasMiddle PallasGap PallasEnd").split()
+          "PallasStart PallasMiddle PallasGap PallasEnd PallasHUD BankHUD").split()
 
 
 def read_samples(text, sequence=False, lap=False):
@@ -45,6 +45,42 @@ def read_samples(text, sequence=False, lap=False):
         require(abs((log(20)/beta if beta else 0)-distance) < max(.05, distance*.002), f"Range at {name}")
         readings.append((name, t, height, lwc, distance))
     return readings
+
+
+def check_beams(text, readings):
+    """Compare all three runway segments to an independent horizontal integral."""
+    rows = re.findall(r"RunwaySample (\w+) ([\d.]+) ([01]) ([\d.]+)", text)
+    targets = (100, 200, 400)
+    airfield = [(name, t, mor) for name, t, _, _, mor in readings if name.startswith(("Bank", "Fog", "Pallas"))]
+    expected = [(name, d) for name, _, _ in airfield for d in targets]
+    require([(n, float(d)) for n, d, _, _ in rows] == expected, "Missing or reordered runway targets")
+
+    def integrated_bank(x):
+        u = min(1, max(-1, x/260))
+        return 260*(u-2*u**3/3+u**5/5)
+
+    for i, (name, t, mor) in enumerate(airfield):
+        for j, d in enumerate(targets):
+            _, _, valid, fraction = rows[i*len(targets)+j]
+            if name.startswith("Bank"):
+                start = 450-.6*t
+                path = integrated_bank(start+d)-integrated_bank(start)
+                tau = path*1.5*.095/6.4
+            else:
+                tau = d*log(20)/mor if mor else 0
+            require(valid == "1" and abs(float(fraction)-exp(-tau)) < 2.e-6, f"Beam at {name} {d} m")
+    print(f"Validated {len(rows)} runway beams including a bank ahead of a clear observer")
+
+
+def check_beam_hud(folder):
+    # The three readouts must fit before the pause label on a 1080p HUD.
+    for name in ("BankHUD", "PallasHUD"):
+        with Image.open(folder / (name+".png")) as frame:
+            row = frame.convert("L").crop((0, 914, 1920, 950))
+        for left in (973, 1148, 1323):
+            require(row.crop((left, 0, left+72, 36)).getextrema()[1] > 100, "Blank beam field")
+        for gap in (1050, 1225, 1404):
+            require(row.crop((gap, 0, gap+12, 36)).getextrema()[1] < 70, "Beam spacing or clock overlap")
 
 
 def image(folder, name):
@@ -114,9 +150,11 @@ def check(folder, mode, sequence, lap=False, lumen=False):
         else:
             require(change(previous, image(folder, samples[0][0])) > 10, "No visible breakout")
     else:
+        check_beams(log_text, samples)
+        check_beam_hud(folder)
         views = {name: image(folder, name) for name in STILLS}
         for a, b, minimum in [
-            ("FlightHUD", "AboveDeck", 6), ("AboveDeck", "WithoutWing", 1),
+            ("PallasHUD", "PallasStart", 6), ("FlightHUD", "AboveDeck", 6), ("AboveDeck", "WithoutWing", 1),
             ("InCloud", "InCloudClearView", 1), ("AboveDeck", "AboveSunset", 4),
             ("BelowDeck", "LowFog", 2), ("FogGround", "FogOff", 10),
             ("InCloud", "BelowDeck", 6), ("InCloud", "AboveDeck", 6),
