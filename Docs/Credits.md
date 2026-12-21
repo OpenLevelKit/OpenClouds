@@ -1,0 +1,9 @@
+# CloudLab credits
+
+OpenClouds and the original CloudLab sample code are free under MIT. The project includes the forecast model, procedural noise fields, cloud materials, streak geometry, controls and generated mountain terrain. The native and browser captures come from the sample itself.
+
+The project source and license are available at [OpenLevelKit on GitHub](https://github.com/OpenLevelKit/OpenClouds). The browser build includes the MIT notice in OpenClouds-LICENSE.txt and the compiled demo terms in CloudLab-Terms.txt.
+
+The [design study](https://github.com/OpenLevelKit/OpenClouds/blob/main/Docs/Research.md) links to weather references, public time-lapses, research and other tools. No footage, art or code from the referenced weather products is bundled in CloudLab.
+
+The compiled game uses Unreal Engine and its bundled resources. Engine terms and the third-party notices accompanying the download apply to those components. The MIT license for the plugin does not grant rights to the engine.

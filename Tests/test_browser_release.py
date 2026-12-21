@@ -27,6 +27,11 @@ class BrowserReleaseTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.policy = Policy(["private-example"])
 
+    def test_distribution_notices_exist(self):
+        for name in ("LICENSE", "Docs/Credits.md", "Docs/CloudLab-Terms.txt"):
+            with self.subTest(name=name):
+                self.assertTrue((package.ROOT / name).read_text(encoding="utf-8").strip())
+
     def test_web_sky_inventory(self):
         web = {"m_skyprojection", "t_weather", "m_rain", "m_ridge"}
         check_clouds(web)

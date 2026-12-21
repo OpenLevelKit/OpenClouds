@@ -179,17 +179,23 @@ def exercise(page, base, scene, tier, shots):
         stopped = snapshot("paused")
         page.wait_for_timeout(600)
         require(change(stopped, frame(), SKY) < 1.5, "Pause did not hold the sky")
+        # The live view starts at 14x. Page startup and screenshot latency can
+        # advance it many weather seconds before Pause lands. Use the same
+        # slider pixel for both replay frames, independent of device speed.
+        scrub(0.55)
+        peak = snapshot("peak")
         button(7)
         shelter = snapshot("shelter")
-        require(change(stopped, shelter, SKY) > 0.01, "Shelter did not remove rain streaks")
+        require(change(peak, shelter, SKY) > 0.01, "Shelter did not remove rain streaks")
         button(7)
         scrub(0.03)
         dry = snapshot("dry")
-        require(change(stopped, dry, SKY) > 7, "Scrubbing to growth did not lift the rain")
+        require(change(peak, dry, SKY) > 7, "Scrubbing to growth did not lift the rain")
         scrub(0.55)
-        require(change(stopped, snapshot("repeat"), SKY) < 4, "Storm did not replay")
+        replay_error = change(peak, snapshot("repeat"), SKY)
+        require(replay_error < 1, f"Storm did not replay at the same time ({replay_error:.2f}/255)")
         scrub(0.99)
-        require(change(stopped, snapshot("clearing"), SKY) > 7, "Storm did not clear")
+        require(change(peak, snapshot("clearing"), SKY) > 7, "Storm did not clear")
     elif scene == "tower":
         button(3)
         require(change(first, snapshot("under"), SKY) > 8, "The tower view did not return to ground")

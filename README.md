@@ -71,6 +71,6 @@ Read the [agent skill](.agents/skills/openclouds/SKILL.md), [tool index](Docs/mc
 
 ## Scope and contributions
 
-This is a real-time rendering and gameplay model with a prescribed cell life cycle. There is no meteorological fluid solver, live weather data, automatic watershed simulation or network replication. The projection is intended for outdoor views. It has no native volumetric shadow map. The local streak field follows one camera. See [Weather](Docs/Weather.md) for further limits. Engine code and packaged games have [separate terms](Docs/CloudLab-Terms.txt).
+This is a real-time rendering and gameplay model with a prescribed cell life cycle. There is no meteorological fluid solver, live weather data, automatic watershed simulation or network replication. The projection is intended for outdoor views. It has no native volumetric shadow map. The local streak field follows one camera. See [Weather](Docs/Weather.md) for further limits. Engine code and packaged games have [separate terms](Docs/CloudLab-Terms.txt). See the [sample credits](Docs/Credits.md).
 
 Contributions from people and AI agents are welcome. Follow [AGENTS.md](AGENTS.md). Include matching cameras, weather times and tests for rendering changes. Use original or redistributable assets with documented origins. Keep build outputs, private logs and machine details out of pull requests.
