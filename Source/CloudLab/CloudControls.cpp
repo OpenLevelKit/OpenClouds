@@ -33,7 +33,9 @@ int32 ButtonAt(double X, double Y)
 void ACloudLabMode::AimCamera()
 {
     if (Plane) Plane->SetActorHiddenInGame(!bFlight || !bWing);
-    if (bFlight)
+    if (Airfield) Airfield->SetActorHiddenInGame(!bAirfield);
+    if (bAirfield) AirfieldView();
+    else if (bFlight)
     {
         Look = FRotator(CloudLab::EyePitch,CloudLab::EyeYaw,0);
         FlightView();
@@ -43,10 +45,9 @@ void ACloudLabMode::AimCamera()
     else
     {
         const double Hour = Weather->SampleWeather(Weather->GetActorLocation()).SolarHour;
-        const bool Fog = Weather->Forecast.Preset==EOpenCloudsPreset::CoastalFog;
-        const FRotator Aim = Fog ? FRotator(-7,-119,0) : (Hour<5 || Hour>20) ? FRotator(22,-177,0) :
+        const FRotator Aim = (Hour<5 || Hour>20) ? FRotator(22,-177,0) :
                                (Hour>17 ? FRotator(13,-72,0) : FRotator(17,-119,0));
-        Camera->SetActorLocationAndRotation(FVector(0,0,Fog?2200:7000),Aim);
+        Camera->SetActorLocationAndRotation(FVector(0,0,7000),Aim);
     }
 }
 
@@ -56,6 +57,7 @@ void ACloudLabMode::Select(EOpenCloudsPreset Type, double Seconds, double Hour, 
     Settings.Preset = Type;
     Settings.StartHour = Hour;
     bFlight = Flying;
+    bAirfield = Type==EOpenCloudsPreset::CoastalFog;
     bWing = true;
     HeldAltitude = -1;
     Weather->SetRate(Flying ? CloudLab::FlightRate : 14);
@@ -212,7 +214,7 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     Text(TEXT("CloudLab"),Margin,31,31,Accent);
     Text(Weather->UsesVolume() ? FString::Printf(TEXT("Volume  /  %s"),Tiers[int(Weather->Quality)]) :
          TEXT("Sky projection"),Margin,65,17,Muted);
-    Text(bFlight ? TEXT("Deck flight") : UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
+    Text(bFlight ? TEXT("Deck flight") : bAirfield ? TEXT("Airstrip") : UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
     const bool Fog = State.Preset==EOpenCloudsPreset::CoastalFog || Weather->Forecast.Liquid.bSurfaceFog;
     if (bFlight || Fog || State.Preset==EOpenCloudsPreset::MarineLayer)
     {

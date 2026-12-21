@@ -2,9 +2,7 @@
 
 #include "Camera/CameraActor.h"
 #include "CloudRoute.h"
-#include "Engine/World.h"
-#include "Materials/MaterialInterface.h"
-#include "ProceduralMeshComponent.h"
+#include "PaintedMesh.h"
 
 namespace
 {
@@ -20,12 +18,8 @@ FVector Wing(double U, double V, int Side)
     return {-Sweep-U*Chord,28+823*V-Z*Tip*0.82,-117+52*V+103*Tip+Z*(1-.48*Tip)};
 }
 
-struct WingMesh
+struct WingMesh : CloudLab::PaintedMesh
 {
-    TArray<FVector> Positions, Normals;
-    TArray<FColor> Paint;
-    TArray<int32> Indices;
-
     void Vertex(double U,double V,int Side,FColor Coat,double Raise)
     {
         const FVector Along = Wing(U,V+.0001,Side)-Wing(U,V-.0001,Side);
@@ -95,19 +89,9 @@ struct WingMesh
 
 AActor* BuildWing(UWorld* World)
 {
-    auto* Plane = World->SpawnActor<AActor>();
-    auto* Mesh = NewObject<UProceduralMeshComponent>(Plane);
-    Plane->SetRootComponent(Mesh);
-    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Mesh->SetAffectDistanceFieldLighting(false);
-    Mesh->RegisterComponent();
     WingMesh Wing;
     Wing.Build();
-    Mesh->CreateMeshSection(0,Wing.Positions,Wing.Indices,Wing.Normals,{},Wing.Paint,{},false);
-    auto* Material = LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/CloudLab/M_Airframe.M_Airframe"));
-    if (!Material) UE_LOG(LogTemp,Fatal,TEXT("Missing CloudLab wing material."));
-    Mesh->SetMaterial(0,Material);
-    return Plane;
+    return Wing.Spawn(World);
 }
 }
 

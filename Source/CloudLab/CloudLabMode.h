@@ -27,7 +27,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<AOpenCloudSky> Weather;
     UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
     UPROPERTY(Transient) TObjectPtr<AActor> Plane;
+    UPROPERTY(Transient) TObjectPtr<AActor> Airfield;
     bool bFlight = false;
+    bool bAirfield = false;
     bool bWing = true;
     double HeldAltitude = -1;
     FRotator Look = FRotator::ZeroRotator;
@@ -42,6 +44,7 @@ private:
     FVector2D Cursor = FVector2D::ZeroVector;
     void Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView, bool Flying = false);
     void FlightView();
+    void AirfieldView();
     void AimCamera();
     void Setup(APlayerController* Player);
     void Input(APlayerController* Player, float Seconds);

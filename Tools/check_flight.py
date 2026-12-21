@@ -77,6 +77,12 @@ def check(folder, mode, sequence):
         def level(key):
             return ImageStat.Stat(views[key].convert("L")).mean[0]
         require(1 < level("AboveNight") < .7*level("AboveDeck"), "Night exposure")
+        # Close threshold paint should remain visible when the mountains
+        # have vanished. A full-screen wash or unclipped shell fails here.
+        def spread(key, y0, y1):
+            return ImageStat.Stat(views[key].convert("L").crop((0,y0,640,y1))).stddev[0]
+        require(spread("FogGround",280,355) > 26, "Lost foreground threshold")
+        require(spread("FogGround",60,125) < .6*spread("FogOff",60,125), "Missing fog at distance")
         require(35 < level("AboveDeck") < 238, "Flight exposure")
         require(35 < level("InCloud") < 245, "Clipped cloud interior")
     print(f"{mode} passed {len(samples)} flight views, camera readings and visibility checks")
