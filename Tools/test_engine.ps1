@@ -1,6 +1,6 @@
 # Builds a private editor host and checks a new report on every run.
 [CmdletBinding()]
-param([string]$EngineRoot=$env:UE_59_ROOT)
+param([string]$EngineRoot=$env:UE_59_ROOT, [switch]$PathBenchmark)
 $ErrorActionPreference='Stop'
 $Root=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
 $Project=(Resolve-Path -LiteralPath "$PSScriptRoot/..").Path
@@ -9,7 +9,9 @@ $Folder=Join-Path "$Project/Saved/Automation" ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $Folder | Out-Null
 & "$Root/Engine/Build/BatchFiles/Build.bat" CloudLabEditor Win64 Development "-Project=$File" -WaitMutex -MaxParallelActions=6 -NoUBA *> "$Folder/build.log"
 if ($LASTEXITCODE) { throw 'Failed to build CloudLabEditor. Inspect the private build log in Saved/Automation.' }
-& "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File -RenderOffscreen -unattended -NoP4 -nosound `
+$Additional=@()
+if ($PathBenchmark) { $Additional+='-CloudPathBenchmark' }
+& "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File @Additional -RenderOffscreen -unattended -NoP4 -nosound `
     '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False' `
     -nosplash -NoCrashDialog -NoLiveCoding -d3d12 -sm6 -rhivalidation '-ExecCmds=Automation RunTests OpenClouds.' `
     '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$Folder/report" "-AbsLog=$Folder/editor.log" *> "$Folder/console.log"
@@ -24,3 +26,9 @@ if ($Report.failed -or $Report.notRun -or $Missing.Count -or
     throw 'Missing or failed test or RHI validation. Inspect the private report in Saved/Automation.'
 }
 "Passed $($Passed.Count) Unreal automation tests under D3D12 with validation."
+if ($PathBenchmark) {
+    $Timings=@(Select-String -LiteralPath "$Folder/editor.log" -Pattern 'CloudPathTiming rays=40 readings=(?:2|256) scalar_us=[0-9.]+ batch_us=[0-9.]+ check=[0-9.]+' |
+        ForEach-Object { $_.Matches[0].Value })
+    if ($Timings.Count -ne 2) { throw 'Expected two path timings.' }
+    $Timings
+}

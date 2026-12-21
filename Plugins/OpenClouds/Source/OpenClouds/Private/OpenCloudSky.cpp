@@ -26,6 +26,24 @@ UMaterialInstanceDynamic* Instance(AActor* Owner, const TCHAR* Path)
     return UMaterialInstanceDynamic::Create(Parent,Owner);
 }
 
+FOpenCloudsPath LiquidSegment(const OpenClouds::LiquidColumn& Column, FVector OriginCm, FVector StartCm, FVector EndCm)
+{
+    if (EndCm.ContainsNaN()) return {};
+    const double Distance = FVector::Distance(StartCm,EndCm)*0.01;
+    const FVector A = (StartCm-OriginCm)*0.01, B = (EndCm-OriginCm)*0.01;
+    if (!FMath::IsFinite(Distance) || A.ContainsNaN() || B.ContainsNaN()) return {};
+    const double Tau = Column.OpticalDepth({A.X,A.Y,A.Z},{B.X,B.Y,B.Z},Distance);
+    if (!FMath::IsFinite(Tau)) return {};
+    FOpenCloudsPath Result;
+    Result.bValid = true;
+    Result.bMarineLayer = Column.extinction>0;
+    Result.bSurfaceFog = Column.fogExtinction>0;
+    Result.DistanceMetres = Distance;
+    Result.OpticalDepth = Tau;
+    Result.DirectTransmission = std::exp(-Tau);
+    return Result;
+}
+
 FVector VectorOf(const OpenClouds::Direction& V) { return FVector(V.x,V.y,V.z); }
 }
 
@@ -250,26 +268,31 @@ FOpenCloudsPath AOpenCloudSky::EvaluateLiquidPath(const FOpenCloudsForecast& Inp
                                                    FVector StartCm, FVector EndCm, double Seconds)
 {
     OpenClouds::Frame F;
-    if (OriginCm.ContainsNaN() || StartCm.ContainsNaN() || EndCm.ContainsNaN() ||
+    if (OriginCm.ContainsNaN() || StartCm.ContainsNaN() ||
         !OpenClouds::Evaluate(Input.Settings(Seconds),Seconds,F)) return {};
-    const double Distance = FVector::Distance(StartCm,EndCm)*0.01;
-    const FVector A = (StartCm-OriginCm)*0.01, B = (EndCm-OriginCm)*0.01;
-    if (!FMath::IsFinite(Distance) || A.ContainsNaN() || B.ContainsNaN()) return {};
-    const double Tau = F.liquid.OpticalDepth({A.X,A.Y,A.Z},{B.X,B.Y,B.Z},Distance);
-    if (!FMath::IsFinite(Tau)) return {};
-    FOpenCloudsPath Result;
-    Result.bValid = true;
-    Result.bMarineLayer = F.liquid.extinction>0;
-    Result.bSurfaceFog = F.liquid.fogExtinction>0;
-    Result.DistanceMetres = Distance;
-    Result.OpticalDepth = Tau;
-    Result.DirectTransmission = std::exp(-Tau);
-    return Result;
+    return LiquidSegment(F.liquid,OriginCm,StartCm,EndCm);
 }
 
 FOpenCloudsPath AOpenCloudSky::SampleLiquidPath(FVector StartCm, FVector EndCm) const
 {
     return EvaluateLiquidPath(Forecast,GetActorLocation(),StartCm,EndCm,WeatherSeconds);
+}
+
+void AOpenCloudSky::SampleLiquidPaths(FVector StartCm, const TArray<FVector>& EndpointsCm,
+                                     TArray<FOpenCloudsPath>& Paths) const
+{
+    Paths.Reset(EndpointsCm.Num());
+    if (EndpointsCm.IsEmpty()) return;
+    const FVector OriginCm = GetActorLocation();
+    OpenClouds::Frame F;
+    if (OriginCm.ContainsNaN() || StartCm.ContainsNaN() ||
+        !OpenClouds::Evaluate(Forecast.Settings(WeatherSeconds),WeatherSeconds,F))
+    {
+        Paths.AddDefaulted(EndpointsCm.Num());
+        return;
+    }
+    for (const FVector& EndCm : EndpointsCm)
+        Paths.Add(LiquidSegment(F.liquid,OriginCm,StartCm,EndCm));
 }
 
 FOpenCloudsSample AOpenCloudSky::SampleWeather(FVector WorldPositionCm, double Exposure) const

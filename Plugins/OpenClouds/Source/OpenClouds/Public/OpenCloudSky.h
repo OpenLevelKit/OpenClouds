@@ -151,6 +151,11 @@ public:
     UFUNCTION(BlueprintPure, Category="OpenClouds")
     FOpenCloudsPath SampleLiquidPath(FVector StartCm, FVector EndCm) const;
 
+    /** One observer to many targets in world cm at the current weather time.
+     * Replaces Paths in input order. Check bValid for each target. */
+    UFUNCTION(BlueprintCallable, BlueprintPure=false, Category="OpenClouds")
+    void SampleLiquidPaths(FVector StartCm, const TArray<FVector>& EndpointsCm, TArray<FOpenCloudsPath>& Paths) const;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds")
     FOpenCloudsForecast Forecast;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds", meta=(ClampMin="0", ClampMax="315576000"))

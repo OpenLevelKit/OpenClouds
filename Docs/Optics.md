@@ -43,6 +43,20 @@ For a bank, a local optical range assumes the **current** extinction continues i
 
 Call `SampleLiquidPath` on an Open Cloud Sky with two world positions in centimetres. Check `bValid`. A zero-length valid path transmits 100%. For a forecast without an actor, use the [PlanCloudPath editor tool](Automation.md) with endpoints relative to the proposed sky and the same weather time for a moving patch. These read-only calls work without GPU readback.
 
+For several targets at one time, use **Sample Liquid Paths** in Blueprint or `SampleLiquidPaths` in C++. It evaluates the current forecast once and replaces the output array in target order. Keep both arrays across ticks when the target list is stable. For example, aim down the runway at eye height.
+
+```cpp
+// Eye and the targets use world centimetres. +X points down CloudLab's runway.
+const TArray<FVector> Targets{Eye+FVector(10000,0,0), Eye+FVector(20000,0,0), Eye+FVector(40000,0,0)};
+TArray<FOpenCloudsPath> Beams;
+Sky->SampleLiquidPaths(Eye,Targets,Beams);
+for (const FOpenCloudsPath& Beam : Beams)
+    if (Beam.bValid)
+        UE_LOG(LogTemp,Display,TEXT("%.0f m, %.1f%% direct"), Beam.DistanceMetres, 100*Beam.DirectTransmission);
+```
+
+An invalid endpoint marks just its own result invalid. An invalid observer or forecast marks every result invalid. An empty target list clears the output. Each result describes the same segment as a single query at that instant. The [runway example](Visibility.md) shows why a local reading and an integrated beam can tell different stories.
+
 The queries integrate the **reference column** for the marine layer and surface fog. They exclude texture relief, artistic clouds including the storm preset, absorption by other gases, rain, solid objects and the player's exposure settings. A result of one can still mean a mountain blocks the view. Check `bMarineLayer` and `bSurfaceFog`. The result is useful for consistent gameplay cues such as fading distant markers. Use an engine trace too when geometry matters. This approximation is for entertainment.
 
 ## Test the light that reaches the camera

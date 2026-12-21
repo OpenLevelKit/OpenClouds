@@ -8,11 +8,15 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/ScopeExit.h"
+#include <limits>
 
 namespace
 {
@@ -23,6 +27,49 @@ AOpenCloudSky* SpawnTestSky()
     FActorSpawnParameters Params;
     Params.ObjectFlags = RF_Transient;
     return World->SpawnActor<AOpenCloudSky>(FVector(96430,-689,2500),FRotator::ZeroRotator,Params);
+}
+
+// Time CPU queries only. Keep allocations out of the loop and alternate the
+// order of the two paths. These measurements are diagnostic, never pass gates.
+void MeasurePaths(const AOpenCloudSky& Sky, const FVector& Start, const TArray<FVector>& Targets)
+{
+    constexpr int32 Repeats = 250;
+    TArray<FOpenCloudsPath> Paths;
+    Paths.Reserve(Targets.Num());
+    double Check = 0;
+    const auto Measure = [&](bool bBatch)
+    {
+        const double Before = FPlatformTime::Seconds();
+        for (int32 R=0; R<Repeats; ++R)
+        {
+            if (bBatch) Sky.SampleLiquidPaths(Start,Targets,Paths);
+            else
+            {
+                Paths.Reset();
+                for (const FVector& Target : Targets)
+                    Paths.Add(Sky.SampleLiquidPath(Start,Target));
+            }
+            Check += Paths[R%Targets.Num()].DirectTransmission;
+        }
+        return 1.e6*(FPlatformTime::Seconds()-Before)/Repeats;
+    };
+    Measure(true);
+    Measure(false);
+    TArray<double> Scalar, Batch;
+    for (int32 Pair=0; Pair<10; ++Pair)
+    {
+        if (Pair%2==0) Batch.Add(Measure(true));
+        Scalar.Add(Measure(false));
+        if (Pair%2==1) Batch.Add(Measure(true));
+    }
+    const auto Median = [](TArray<double>& Values)
+    {
+        Values.Sort();
+        const int32 Mid = Values.Num()/2;
+        return (Values[Mid-1]+Values[Mid])*0.5;
+    };
+    UE_LOG(LogTemp,Display,TEXT("CloudPathTiming rays=%d readings=%d scalar_us=%.4f batch_us=%.4f check=%.4f"),
+        Targets.Num(),Sky.Forecast.Liquid.FogRangesMetres.Num(),Median(Scalar),Median(Batch),Check);
 }
 }
 
@@ -65,6 +112,58 @@ bool FOpenCloudsOpticsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Interpolate extinction"),FMath::IsNearlyEqual(Half.LiquidOpticalRangeMetres,400./3));
     TestTrue(TEXT("Read-only path"),FMath::IsNearlyEqual(
         Sky->SampleLiquidPath(Low,Low+FVector(20000,0,0)).DirectTransmission,0.05,1.e-8));
+
+    // A row of lights at 25 m intervals, a zero-length path, an elevated
+    // target and an invalid target. Never drop or reorder a result.
+    TArray<FVector> Targets;
+    for (int32 I=1; I<=40; ++I) Targets.Add(Low+FVector(2500*I,0,0));
+    const bool bTimePaths = FParse::Param(FCommandLine::Get(),TEXT("CloudPathBenchmark"));
+    if (bTimePaths) MeasurePaths(*Sky,Low,Targets);
+    TArray<FOpenCloudsPath> Paths;
+    Sky->SampleLiquidPaths(Low,Targets,Paths);
+    if (!TestEqual(TEXT("One path per target"),Paths.Num(),Targets.Num())) return false;
+    TestTrue(TEXT("Light at 200 metres"),FMath::IsNearlyEqual(Paths[7].DirectTransmission,0.05,1.e-8));
+
+    FOpenCloudsForecast Moving = Input;
+    Moving.Liquid.FogBankCentreMetres = FVector2D(180,20);
+    Moving.Liquid.FogBankRadiusMetres = 450;
+    Moving.Liquid.FogWindFraction = 0.25;
+    while (Moving.Liquid.FogRangesMetres.Num()<256)
+        Moving.Liquid.FogRangesMetres.Add(600);
+    TestTrue(TEXT("Animated bank"),Sky->SetForecast(Moving,70));
+    if (bTimePaths) MeasurePaths(*Sky,Low,Targets);
+    Targets.Add(Low);
+    Targets.Add(Sea);
+    Targets.Last().X = std::numeric_limits<double>::quiet_NaN();
+    Targets.Add(High);
+    Targets.Add(Low-FVector(5000,4000,0));
+    Sky->SampleLiquidPaths(Low,Targets,Paths);
+    if (!TestEqual(TEXT("Preserve target indices"),Paths.Num(),Targets.Num())) return false;
+    TestTrue(TEXT("Zero length in batch"),Paths[40].bValid && Paths[40].DirectTransmission==1.);
+    TestFalse(TEXT("Isolated invalid target"),Paths[41].bValid);
+    for (int32 I=0; I<Targets.Num(); ++I)
+    {
+        if (I==41) continue;
+        const auto Single = Sky->SampleLiquidPath(Low,Targets[I]);
+        const auto& P = Paths[I];
+        TestTrue(TEXT("Moving bank matches scalar"),Single.bValid && P.bValid &&
+            P.bMarineLayer==Single.bMarineLayer && P.bSurfaceFog==Single.bSurfaceFog &&
+            P.DistanceMetres==Single.DistanceMetres && P.OpticalDepth==Single.OpticalDepth &&
+            P.DirectTransmission==Single.DirectTransmission);
+    }
+    Sky->SampleLiquidPaths(Targets[41],Targets,Paths);
+    TestTrue(TEXT("Invalid observer clears every path"),Paths.Num()==Targets.Num() &&
+        !Paths.ContainsByPredicate([](const FOpenCloudsPath& P){ return P.bValid || P.DirectTransmission!=0; }));
+    // Simulate invalid properties from an external serialization source.
+    Sky->Forecast.Liquid.FogRangesMetres.Last() = 0;
+    Sky->SampleLiquidPaths(Low,Targets,Paths);
+    TestTrue(TEXT("Invalid time series fails the whole batch"),Paths.Num()==Targets.Num() &&
+        !Paths.ContainsByPredicate([](const FOpenCloudsPath& P){ return P.bValid; }));
+    Sky->Forecast.Liquid.FogRangesMetres.Last() = 600;
+    Sky->SampleLiquidPaths(Sea,{},Paths);
+    TestTrue(TEXT("Empty query clears output"),Paths.IsEmpty());
+    TestEqual(TEXT("Queries preserve time"),Sky->WeatherSeconds,70.);
+
     Input.Liquid.FogRangesMetres.Add(1);
     TestFalse(TEXT("Reject an impossible future range"),Sky->SetForecast(Input,0));
     Input.Liquid.FogRangesMetres.Reset();
