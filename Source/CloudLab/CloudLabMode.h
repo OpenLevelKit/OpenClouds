@@ -54,9 +54,12 @@ private:
     void Capture();
 #if WITH_EDITOR
     bool bRange = false;
+    bool bMeter = false;
+    void CaptureLight();
     void CaptureRange();
     void CaptureSplit();
     void CaptureFlight(bool Sequence);
+    void CaptureGrain();
 #endif
 };
 

@@ -2,11 +2,20 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Volume','Projection','MobilePreview')][string]$Mode='Volume',
+    [ValidateSet('Economy','Balanced','High')][string]$Quality='Balanced',
     [switch]$Sequence,
     [switch]$Optics,
+    [switch]$Earth,
+    [switch]$Meter,
+    [switch]$LightSweep,
+    [switch]$Holdout,
     [switch]$Split,
     [switch]$Flight,
     [switch]$FlightSequence,
+    [switch]$FlightLap,
+    [switch]$Grain,
+    [switch]$Dense,
+    [switch]$Near,
     [switch]$CloseUp,
     [string]$EngineRoot=$env:UE_59_ROOT
 )
@@ -27,13 +36,29 @@ if ($Mode -eq 'Projection') { $Render+='-CloudProjection' }
 if ($Mode -eq 'MobilePreview') {
     $Render=@('-d3d11','-FeatureLevelES31','-ini:Engine:[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=0,[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0,[SystemSettings]:r.ForceDebugViewModes=2,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
 }
-if ((@($Optics,$Split,$Flight,$FlightSequence,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
+if ($Holdout -and !$LightSweep) { throw 'Holdout requires LightSweep.' }
+if ($LightSweep) { $Meter=$true }
+if ((@($Optics,$Meter,$Split,$Grain,$Flight,$FlightSequence,$FlightLap,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
+if ($Quality -ne 'Balanced') { $Render+="-Cloud$Quality" }
 $Checks=@()
 if ($Sequence) {
     $Render+='-CloudSequence'
     $Checks+='--sequence'
 }
 $Validator='check_capture.py'
+if ($Earth -or $Meter) {
+    if ($Mode -ne 'Volume' -or $Optics -or $Split) { throw 'Use Earth lighting with a native sky or flight view.' }
+    $Render+='-CloudEarth'
+}
+if ($Meter) {
+    $Render+='-CloudMeter'
+    $Validator='check_light.py'
+    if ($LightSweep) {
+        $Render+='-CloudSweep'
+        $Validator='check_irradiance.py'
+        if ($Holdout) { $Render+='-CloudHoldout'; $Checks+='--holdout' }
+    }
+}
 if ($Optics) {
     $Render+=@('-CloudRange','-ExecCmds=ShowFlag.Tonemapper 0')
     $Validator='check_optics.py'
@@ -42,20 +67,40 @@ if ($Split) {
     $Render+='-CloudSplit'
     $Validator='check_split.py'
 }
-if ($Flight -or $FlightSequence) {
+if ($Flight -or $FlightSequence -or $FlightLap) {
     $Validator='check_flight.py'
-    if ($FlightSequence) { $Render+='-CloudFlySequence'; $Checks+='--sequence' }
+    if ($FlightLap) { $Render+=@('-CloudFlySequence','-CloudFlyLap'); $Checks+='--lap' }
+    elseif ($FlightSequence) { $Render+='-CloudFlySequence'; $Checks+='--sequence' }
     else { $Render+='-CloudFlightViews' }
 }
-if ($CloseUp) {
-    if ($Mode -ne 'Volume' -or !($Flight -or $FlightSequence)) { throw 'CloseUp requires native flight views.' }
+if ($Dense) {
+    if (!$Grain -or $Mode -eq 'Volume') { throw 'Dense requires Grain on a projected sky.' }
+    $Render+='-CloudDense'
+    $Checks+='--dense'
+}
+if ($Grain) {
+    $Render+='-CloudGrain'
+    $Validator='check_grain.py'
+}
+if ($CloseUp -or $Near) {
+    if ($CloseUp -and $Near) { throw 'Choose a single flight profile.' }
+    if ($Mode -ne 'Volume' -or !($Flight -or $FlightLap -or $FlightSequence -or $Grain)) {
+        throw 'Near and CloseUp require native flight views.'
+    }
     # Opt in only in this offscreen process. The plugin never changes global sampling.
-    $Render+='-ExecCmds=r.VolumetricRenderTarget.Mode 1,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8'
+    $Profiles=Get-Content -LiteralPath "$PSScriptRoot/flight_profiles.json" -Raw|ConvertFrom-Json
+    $Commands=if ($CloseUp) { $Profiles.CloseUp } else { $Profiles.Near }
+    $Render+="-ExecCmds=$Commands"
 }
 Write-Output "Private capture $Run"
 & "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File -game -windowed -ForceRes -ResX=1920 -ResY=1080 `
     -RenderOffscreen -NoTextureStreaming -unattended -NoP4 -nosound -nosplash -NoCrashDialog -NoLiveCoding `
     -seconds=420 "-CloudCapture=$Run" "-AbsLog=$Folder/editor.log" @Render *> "$Folder/console.log"
 if ($LASTEXITCODE) { throw 'CloudLab capture failed. Inspect the private logs.' }
+$Light=if ($Earth -or $Meter) { 'earth' } else { 'default' }
+$Tier=@{Economy=0; Balanced=1; High=2}[$Quality]
+if (!(Select-String -LiteralPath "$Folder/editor.log" -Quiet -SimpleMatch "CloudLab lighting $Light quality $Tier")) {
+    throw 'Unexpected light mode or quality.'
+}
 & python "$PSScriptRoot/$Validator" $Folder $Mode @Checks
 if ($LASTEXITCODE) { throw 'CloudLab visual regression.' }

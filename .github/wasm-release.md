@@ -2,7 +2,7 @@ Fly through a marine cloud layer and send a bank of fog across an airstrip in Cl
 
 - [Fly the route](https://openlevelkit.dev/play/cloudlab/?scene=flight) and drag the time strip. Use the up and down arrows to hold an altitude, Home to rejoin, B for the flat reference layer and E to hide the wing.
 - [Visit the airfield](https://openlevelkit.dev/play/cloudlab/?scene=fog) and press E for a moving bank. Use G to compare with a clear view. Press B to replay [observed visibility at Pallas](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/Visibility.md).
-- The MIT source adds liquid water and droplet inputs, sight-line queries in Blueprint, C++ and editor MCP, and local-player rain exposure. Read the [optical tests](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/Optics.md) and [lighting limits](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/Scattering.md).
+- The MIT source adds liquid water and droplet inputs, sight-line queries in Blueprint, C++ and editor MCP, and local-player rain exposure. Native projects can opt into [Earth lighting and the HDR meter](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/EarthLighting.md). Read the [optical tests](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/Optics.md) and [lighting limits](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/Scattering.md).
 
 [Play CloudLab](https://openlevelkit.dev/play/cloudlab/) · [Controls and hosting](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/Web.md) · [Runtime terms](https://github.com/OpenLevelKit/OpenClouds/blob/v0.2.0-wasm.1/Docs/CloudLab-Terms.txt)
 

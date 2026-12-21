@@ -8,22 +8,22 @@ from PIL import Image, ImageChops, ImageStat
 
 from check_capture import require, check_renderer
 
-STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Inversion InCloud "
+STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Crest Inversion InCloud "
           "InCloudClearView LowerCloud BelowDeck LowFog Return Breakout Ascending FogGround FogOff "
           "BankBehind BankCross BankAhead FlatDeck FlatBreakout "
           "PallasStart PallasMiddle PallasGap PallasEnd").split()
 
 
-def read_samples(text, sequence=False):
+def read_samples(text, sequence=False, lap=False):
     rows = re.findall(r"FlightSample (\w+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)", text)
-    expected = [f"Flight{i:03d}" for i in range(361)] if sequence else STILLS
+    expected = [f"Flight{i:03d}" for i in range(777 if lap else 361)] if sequence else STILLS
     require([row[0] for row in rows] == expected, "Incomplete flight")
     readings = []
     for i, (name, time, z, liquid, mor) in enumerate(rows):
         t, height, lwc, distance = map(float, (time, z, liquid, mor))
         ground = name.startswith(("Bank", "Fog", "Pallas"))
         if sequence:
-            exact_time = 143 + 49*i/360
+            exact_time = i/4 if lap else 143 + 49*i/360
             require(abs(t - exact_time) < .0006, "Out-of-order flight sample")
             t = exact_time
         altitude = 22 if ground else 460 + 390*cos(2*pi*t/192)
@@ -56,10 +56,10 @@ def change(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)/3
 
 
-def check(folder, mode, sequence):
+def check(folder, mode, sequence, lap=False):
     log_text = (folder / "editor.log").read_text(encoding="utf-8", errors="replace")
     check_renderer(log_text, mode)
-    samples = read_samples(log_text, sequence)
+    samples = read_samples(log_text, sequence, lap)
     if sequence:
         previous = None
         transitions = []
@@ -68,9 +68,20 @@ def check(folder, mode, sequence):
             if previous is not None:
                 transitions.append(change(view, previous))
             previous = view
-        print(f"Peak frame change {max(transitions):.3f}/255")
+        worst = transitions.index(max(transitions)) + 1
+        print(f"Peak frame change {max(transitions):.3f}/255 at t={samples[worst][1]:.3f}s")
         require(max(transitions) < 35, "Unexpected flash or cut during flight")
-        require(change(previous, image(folder, samples[0][0])) > 10, "No visible breakout")
+        if lap:
+            # The wind advances as the route wraps, so compare adjacent frames
+            # across the seam instead of requiring identical cloud textures.
+            seam = max(transitions[764:772])
+            print(f"Peak change around the end of the lap {seam:.3f}/255")
+            require(seam < 12, "Visible discontinuity when the camera returns")
+            views = [image(folder, samples[i][0]) for i in (0, 214, 384, 554, 768)]
+            for a, b in zip(views, views[1:]):
+                require(change(a,b) > 10, "Missing descent, lower leg or climb")
+        else:
+            require(change(previous, image(folder, samples[0][0])) > 10, "No visible breakout")
     else:
         views = {name: image(folder, name) for name in STILLS}
         for a, b, minimum in [
@@ -100,4 +111,5 @@ def check(folder, mode, sequence):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]), sys.argv[2], "--sequence" in sys.argv[3:])
+    full_lap = "--lap" in sys.argv[3:]
+    check(Path(sys.argv[1]), sys.argv[2], full_lap or "--sequence" in sys.argv[3:], full_lap)

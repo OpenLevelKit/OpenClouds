@@ -25,7 +25,8 @@ Both cameras are set to 990 weather seconds. The cell is centred on the valley. 
 - Choose from ten cloud genera, clear skies, a travelling storm, a marine layer and coastal fog. Adjust wind, shear, base, thickness and coverage. Seek a seed and time to reproduce a weather state.
 - Use Unreal's Volumetric Cloud and Sky Atmosphere components on desktop. Choose a projected sky for lower budgets and WebGPU. Both use the same weather function and authored fields.
 - Set latitude, day of year and solar hour. Vary the length of the day independently from the timing of the cell. In-cloud flashes are opt-in.
-- Read wind, shade, sight-line transmission and local rainfall in Blueprints, C++ or seven native Unreal editor tools. Connect a water gauge or vegetation without making either plugin a dependency.
+- Read wind, shade, sight-line transmission and local rainfall in Blueprints, C++ or eight native Unreal editor tools. Connect a water gauge or vegetation without making either plugin a dependency.
+- Use [Earth lighting](Docs/EarthLighting.md) for an HDR game camera. The native sun and full moon follow Epic’s reference intensities and angular diameters. Existing projects keep their original exposure.
 - Inspect [the visual checks and timing method](Docs/Performance.md) before choosing a quality tier. Browser playback uses the projection path.
 
 ## Run CloudLab
@@ -41,7 +42,7 @@ $ue = & ./Tools/engine.ps1
 & "$ue/Engine/Binaries/Win64/UnrealEditor.exe" (Resolve-Path CloudLab.uproject).Path -game
 ```
 
-Set `UE_59_ROOT` locally if auto-detection fails. You can also open the project in the editor and press Play. Use `-CloudFlight`, `-CloudFog`, `-CloudRain`, `-CloudTower`, `-CloudSunset` or `-CloudNight` to start from another view. Add `-CloudProjection` to compare the portable renderer on desktop.
+Set `UE_59_ROOT` locally if auto-detection fails. You can also open the project in the editor and press Play. Use `-CloudFlight`, `-CloudFog`, `-CloudRain`, `-CloudTower`, `-CloudSunset` or `-CloudNight` to start from another view. Add `-CloudProjection` to compare the portable renderer on desktop or `-CloudEarth` to try the native light levels with the sample’s exposure curve.
 
 | Input | What to try |
 | --- | --- |

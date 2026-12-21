@@ -1,0 +1,4 @@
+{
+  "Near": "r.VolumetricRenderTarget.Mode 0,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8",
+  "CloseUp": "r.VolumetricRenderTarget.Mode 1,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8"
+}

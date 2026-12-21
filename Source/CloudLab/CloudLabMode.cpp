@@ -85,6 +85,9 @@ void ACloudLabMode::Setup(APlayerController* Player)
     Weather = World->SpawnActorDeferred<AOpenCloudSky>(AOpenCloudSky::StaticClass(),FTransform::Identity);
     if (FParse::Param(FCommandLine::Get(),TEXT("CloudProjection")))
         Weather->Renderer = EOpenCloudsRenderer::Projection;
+    if (FParse::Param(FCommandLine::Get(),TEXT("CloudEconomy"))) Weather->Quality = EOpenCloudsQuality::Economy;
+    if (FParse::Param(FCommandLine::Get(),TEXT("CloudHigh"))) Weather->Quality = EOpenCloudsQuality::High;
+    Weather->bEarthLighting = FParse::Param(FCommandLine::Get(),TEXT("CloudEarth"));
     Weather->SetRate(14);
     Weather->FinishSpawning(FTransform::Identity);
     if (!Weather->IsWeatherReady()) UE_LOG(LogTemp,Fatal,TEXT("CloudLab is missing its sky assets."));
@@ -97,7 +100,8 @@ void ACloudLabMode::Setup(APlayerController* Player)
         FString Root = FPlatformMisc::GetEnvironmentVariable(TEXT("OPENCLOUDS_CAPTURES"));
         if (Root.IsEmpty() || FPaths::IsRelative(Root)) Root = FPaths::ProjectSavedDir()/TEXT("Screenshots/CloudLab");
         Output = Root/Run;
-        bRange = FParse::Param(FCommandLine::Get(),TEXT("CloudRange"));
+        bMeter = FParse::Param(FCommandLine::Get(),TEXT("CloudMeter"));
+        bRange = bMeter || FParse::Param(FCommandLine::Get(),TEXT("CloudRange"));
         IFileManager::Get().MakeDirectory(*Output,true);
         Weather->bPaused = true;
         Frame = -65;
@@ -105,6 +109,8 @@ void ACloudLabMode::Setup(APlayerController* Player)
 #endif
     Player->bShowMouseCursor = Output.IsEmpty();
     UE_LOG(LogTemp,Display,TEXT("CloudLab renderer %s"),Weather->UsesVolume()?TEXT("volume"):TEXT("projection"));
+    UE_LOG(LogTemp,Display,TEXT("CloudLab lighting %s quality %d"),Weather->UsesEarthLighting()?TEXT("earth"):TEXT("default"),
+           int32(Weather->Quality));
 #if WITH_EDITOR
     if (bRange)
     {
@@ -141,12 +147,11 @@ void ACloudLabMode::Setup(APlayerController* Player)
     if (!GIsEditor && Flag(TEXT("CloudStudy")))
     {
         bOverlay = false;
+        if (Flag(TEXT("CloudCrest"))) Select(Preset::MarineLayer,33.5,16.6,false,true);
         if (Flag(TEXT("CloudInterior"))) Select(Preset::MarineLayer,53.5,16.6,false,true);
         if (Flag(TEXT("CloudBank"))) SelectBank(750);
         Weather->SetRate(0);
         if (Flag(TEXT("CloudShelter"))) Weather->ObserverExposure = 0;
-        if (Flag(TEXT("CloudEconomy"))) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality::Economy);
-        if (Flag(TEXT("CloudHigh"))) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality::High);
         int32 Width, Height;
         Player->GetViewportSize(Width,Height);
         const auto Sample = Weather->SampleWeather(Camera->GetActorLocation(),Weather->ObserverExposure);
@@ -193,6 +198,23 @@ void ACloudLabMode::Tick(float Seconds)
             Climate += (Sky-Tint)*.85f;
             Climate.A = .038f+.079f*Mist;
         }
+        if (Weather->UsesEarthLighting())
+        {
+            // This sample uses fixed exposure. Give it a repeatable day/night
+            // curve without changing camera settings in the reusable plugin.
+            const double Gain = Weather->EmissionScale(State.SunDirection.Z);
+            const double Bias = 1.5*(1-State.Daylight)-std::log2(Gain);
+            auto& Post = Camera->GetCameraComponent()->PostProcessSettings;
+            Post.bOverride_AutoExposureMethod = true;
+            Post.AutoExposureMethod = AEM_Manual;
+            Post.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+            Post.AutoExposureApplyPhysicalCameraExposure = false;
+            Post.bOverride_AutoExposureBias = true;
+            Post.AutoExposureBias = float(Bias);
+            Climate.R *= Gain;
+            Climate.G *= Gain;
+            Climate.B *= Gain;
+        }
         Terrain->SetVectorParameterValue(TEXT("Climate"),Climate);
     }
 }
@@ -200,9 +222,12 @@ void ACloudLabMode::Tick(float Seconds)
 void ACloudLabMode::Capture()
 {
 #if WITH_EDITOR
+    if (bMeter) { CaptureLight(); return; }
     if (bRange) { CaptureRange(); return; }
     static const bool bSplit = FParse::Param(FCommandLine::Get(),TEXT("CloudSplit"));
     if (bSplit) { CaptureSplit(); return; }
+    static const bool bGrain = FParse::Param(FCommandLine::Get(),TEXT("CloudGrain"));
+    if (bGrain) { CaptureGrain(); return; }
     static const bool bFlySequence = FParse::Param(FCommandLine::Get(),TEXT("CloudFlySequence"));
     static const bool bFly = bFlySequence || FParse::Param(FCommandLine::Get(),TEXT("CloudFlightViews"));
     if (bFly) { CaptureFlight(bFlySequence); return; }

@@ -3,6 +3,8 @@
 #if WITH_EDITOR
 #include "Camera/CameraActor.h"
 #include "CloudRoute.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UnrealClient.h"
 
 namespace
@@ -29,6 +31,7 @@ const FView Views[] =
     {TEXT("AboveSunset"),0,18.26},
     {TEXT("AboveNight"),0,0},
     {TEXT("Skimming"),31},
+    {TEXT("Crest"),33.5},
     {TEXT("Inversion"),39},
     {TEXT("InCloud"),53.5},
     {TEXT("InCloudClearView"),53.5,16.6,false},
@@ -52,20 +55,62 @@ const FView Views[] =
 };
 }
 
+void ACloudLabMode::CaptureGrain()
+{
+    // Stationary holds isolate temporal noise from actual motion and wind.
+    static const bool bDense = FParse::Param(FCommandLine::Get(),TEXT("CloudDense"));
+    constexpr double Times[] = {0,33.5,39,53.5,159.25};
+    constexpr int32 Warm = 64, Frames = 16, Count = Warm+Frames;
+    const int32 View = (Frame-1)/Count, Step = (Frame-1)%Count;
+    if (View>=UE_ARRAY_COUNT(Times))
+    {
+        if (Step==6) FPlatformMisc::RequestExit(false);
+        return;
+    }
+    if (Step==0)
+    {
+        if (bDense) Weather->SetActorTickEnabled(true);
+        Select(Preset::MarineLayer,Times[View],16.6,false,true);
+        Weather->bPaused = true;
+        bOverlay = false;
+        FlightView();
+    }
+    if (Step==8 && bDense)
+    {
+        // Let the new camera and weather settle before holding a much finer
+        // quadrature. Do this in one test process only, outside game code.
+        Weather->SetActorTickEnabled(false);
+        auto* Material = CastChecked<UMaterialInstanceDynamic>(Weather->LiquidShell->GetMaterial(0));
+        auto Mist = Material->K2_GetVectorParameterValue(TEXT("Mist"));
+        Mist.B = 144;
+        Material->SetVectorParameterValue(TEXT("Mist"),Mist);
+        UE_LOG(LogTemp,Display,TEXT("CloudDensityReference 144"));
+    }
+    if (Step>=Warm)
+    {
+        const FString Name = FString::Printf(TEXT("Hold%d-%02d"),View,Step-Warm);
+        UE_LOG(LogTemp,Display,TEXT("CloudHold %s %.2f"),*Name,Weather->WeatherSeconds);
+        FScreenshotRequest::RequestScreenshot(Output/Name+TEXT(".png"),false,false);
+    }
+}
+
 void ACloudLabMode::CaptureFlight(bool Sequence)
 {
-    constexpr int32 Steps = 360;
-    const int32 Hold = Sequence ? 8 : 65;
-    // Accumulate history at the first pose before recording the climb.
+    // Continue two seconds past wrap so a jump at the end of the route is visible.
+    static const bool Lap = Sequence && FParse::Param(FCommandLine::Get(),TEXT("CloudFlyLap"));
+    const int32 Steps = Lap ? int32((CloudLab::LapSeconds+2)*4) : 360;
+    const int32 Hold = Lap ? 4 : Sequence ? 8 : 65;
+    // Accumulate history before the first recorded pose.
     const int32 StepFrame = Frame - (Sequence ? 56 : 0);
     const int32 Index = FMath::Max(0,StepFrame-1)/Hold;
     const int32 Count = Sequence ? Steps+1 : UE_ARRAY_COUNT(Views);
     if (Index >= Count)
     {
-        if (Frame%Hold==6) FPlatformMisc::RequestExit(false);
+        if (StepFrame>=Count*Hold+6) FPlatformMisc::RequestExit(false);
         return;
     }
-    const FView Sample = Sequence ? FView{TEXT("Flight"),143.0+49.*Index/Steps,18.15} : Views[Index];
+    const FView Sample = Lap ? FView{TEXT("Flight"),Index*.25} :
+        Sequence ? FView{TEXT("Flight"),143.0+49.*Index/Steps,18.15} : Views[Index];
     if (Frame==1 || (StepFrame>1 && StepFrame%Hold==1))
     {
         if (!Sequence || Index==0)
