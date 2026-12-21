@@ -10,6 +10,7 @@ New-Item -ItemType Directory -Path $Folder | Out-Null
 & "$Root/Engine/Build/BatchFiles/Build.bat" CloudLabEditor Win64 Development "-Project=$File" -WaitMutex -MaxParallelActions=6 -NoUBA *> "$Folder/build.log"
 if ($LASTEXITCODE) { throw 'Failed to build CloudLabEditor. Inspect the private build log in Saved/Automation.' }
 & "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File -RenderOffscreen -unattended -NoP4 -nosound `
+    '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False' `
     -nosplash -NoCrashDialog -NoLiveCoding -d3d12 -sm6 -rhivalidation '-ExecCmds=Automation RunTests OpenClouds.' `
     '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$Folder/report" "-AbsLog=$Folder/editor.log" *> "$Folder/console.log"
 if ($LASTEXITCODE -or !(Test-Path -LiteralPath "$Folder/report/index.json")) { throw 'No successful automation report.' }

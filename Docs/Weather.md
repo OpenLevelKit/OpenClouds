@@ -61,7 +61,7 @@ Enable **Check Rain Shelter** to test for a roof while it rains. This costs one 
 
 Use the receiving area and actual elapsed hydrological time. Litres equal `rateMmPerHour × areaM2 × seconds / 3600`. One minute of steady 36 mm/h rain over 100 m² gives 60 litres. [OpenWater's rain gauge](https://github.com/OpenLevelKit/OpenWater/blob/main/Docs/Rain.md) accumulates fractions, applies uniform depths and tracks actual volume. Keep one gauge per domain. Drive optical impact rings separately. Keep the river wet when the player steps inside.
 
-Pinewater owns the bridge to other plugins. Wind can drive OpenGrass and weather can darken a worn OpenFootpaths trail without painting new foot traffic. OpenImpostor keeps static views of distant trees. An evolving, translucent storm exposes different internal structure as it grows. The projection samples a shared field instead of storing an atlas of storm ages. Rain streaks use a single mesh with GPU motion. The plugin has no dependency on a foliage baker.
+[Pinewater Valley](https://openlevelkit.dev/play/pinewater/?scene=weather) owns the bridge to other plugins. At 36 mm/h, a 48 by 30 metre catchment receives 14.4 litres per simulated second. Play a front at 32×, step under shelter and check that outdoor water still receives its own share. Wind drives OpenGrass and wetness darkens a worn OpenFootpaths trail without painting new foot traffic. OpenImpostor keeps static views of distant trees. An evolving, translucent storm exposes different internal structure as it grows. The projection samples a shared field instead of storing an atlas of storm ages. Rain streaks use a single mesh with GPU motion. The plugin has no dependency on a foliage baker.
 
 ## Rendering choices
 

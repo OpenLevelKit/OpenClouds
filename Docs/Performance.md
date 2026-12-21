@@ -23,9 +23,15 @@ foreach ($mode in 'Balanced','Projection','Economy','High') {
 
 The fixed camera suite checks 22 frames per mode at 1920 × 1080. [The comparator](../Tools/check_capture.py) checks the ordered state log, renderer, exposure and image changes between matched times or treatments. The Windows mobile preview uses D3D11 with ES3.1 feature level. Use the [WebGPU tests](Web.md) for the compiled game. A passing difference test alone says little about artistic quality.
 
+## Weather map cost
+
+The 1024 × 1024 map packs regional cover, cloud lobes, edge erosion and ice filaments into four linear channels. The BC7 version keeps all channels and mip levels. In a matched WebGPU cook its exported payload measured 1,398,637 bytes, down from 5,592,918 for linear BGRA8. Those numbers describe one cooked texture before transport compression. Platforms can choose a different on-device format. The separate 128³ volume stays uncompressed on the native path.
+
+Before and after changing the 2D map format, each renderer passed 22 fixed views. Equal weighting of all frames, pixels and RGB channels gave mean absolute differences of 0.30/255 in Balanced volume, 0.37/255 in desktop Projection and 0.29/255 in the Windows mobile preview. These differences include any variation from temporal rendering. Check any replacement map in the tower, backlit edges and high cloud filaments as well as the averages.
+
 ## Measured desktop run
 
-Windows, Unreal Engine 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, VSync off, no texture streaming or HUD. Each cell below reports **median GPU time for the whole frame in milliseconds**. The [runner](../Tools/benchmark_clouds.py) requests 720 CSV frames per process, takes the final 480, alternates scene order and reports the median of three run medians. The clock holds cloud positions and lighting while drops continue moving. Sixty processes covered four modes and five scenes.
+The initial [linear BGRA8 baseline](https://github.com/OpenLevelKit/OpenClouds/tree/bf8c47d6206d3aa3ad376458baf5dc0ba20672f5) used Windows, Unreal Engine 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, VSync off, no texture streaming or HUD. Each cell below reports **median GPU time for the whole frame in milliseconds**. The [runner](../Tools/benchmark_clouds.py) requests 720 CSV frames per process, takes the final 480, alternates scene order and reports the median of three run medians. The clock holds cloud positions and lighting while drops continue moving. Sixty processes covered four modes and five scenes.
 
 | Mode | Clear | Cumulus | Exposed rain | Sheltered rain | Tower |
 | --- | ---: | ---: | ---: | ---: | ---: |
