@@ -183,6 +183,45 @@ void MovingFog()
     assert(!Valid(s));
 }
 
+void GrazingOptics()
+{
+    LiquidSettings input;
+    input.baseMetres = 200;
+    input.depthMetres = 1500;
+    input.pathGramsM2 = 600;
+    input.radiusMicrons = 3;
+    input.surfaceFog = true;
+    input.fogGramsM3 = 0.5;
+    input.fogRadiusMicrons = 3;
+    input.fogDepthMetres = 2000;
+    assert(input.Valid());
+    const auto both = LiquidColumn::From(input,true);
+
+    // Compare with point samples at the ends and midpoint. Simpson's
+    // rule is exact inside a single linear or cubic piece of the profile.
+    const auto check = [](const LiquidColumn& column, double a, double b, double metres)
+    {
+        const auto at = [&](double z) { return column.At(z).extinctionPerM; };
+        const double expected = metres*(at(a)+4*at(0.5*(a+b))+at(b))/6;
+        assert(Near(column.OpticalDepth(a,b,metres),expected));
+        assert(Near(column.OpticalDepth(b,a,metres),expected));
+    };
+    check(both,1998.5187116813681,1998.5187117980877,100000);
+    input.surfaceFog = false;
+    const auto deck = LiquidColumn::From(input,true);
+    check(deck,1699.9995718296655,1699.9995719302326,100000);
+    check(deck,1699.99,1699.99,100000);
+    check(deck,1699.99,1699.990000001,100000);
+    check(deck,200.01,200.010000001,100000);
+    // Crossing a corner needs the two partial integrals, even on a shallow ray.
+    for (double z : {200.,1655.,1700.,400.,2000.})
+    {
+        const double low = z-0.00002, high = z+0.00002;
+        const auto tau = both.OpticalDepth(low,high,100000);
+        assert(Near(tau,both.OpticalDepth(low,z,50000)+both.OpticalDepth(z,high,50000)));
+    }
+}
+
 void Optics()
 {
     Settings s;
@@ -337,6 +376,7 @@ int main()
     SunAndClock();
     Scattering();
     Optics();
+    GrazingOptics();
     MovingFog();
     FogTrack();
     Front();

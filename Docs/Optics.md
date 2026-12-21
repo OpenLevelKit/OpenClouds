@@ -59,6 +59,12 @@ An invalid endpoint marks just its own result invalid. An invalid observer or fo
 
 The queries integrate the **reference column** for the marine layer and surface fog. They exclude texture relief, artistic clouds including the storm preset, absorption by other gases, rain, solid objects and the player's exposure settings. A result of one can still mean a mountain blocks the view. Check `bMarineLayer` and `bSurfaceFog`. The result is useful for consistent gameplay cues such as fading distant markers. Use an engine trace too when geometry matters. This approximation is for entertainment.
 
+### Sight lines along a cloud top
+
+For a nearly level ray, subtracting cumulative water at two nearby heights can lose the entire difference. The path query instead clips the segment at the base, peak and top. The linear ramp uses the mean of its two endpoints. In the taper, let `u` be distance down from the top divided by the taper thickness. Density relative to the peak is `f(u) = u²(3 − 2u)`. Its average from `m − r` to `m + r` is exactly `f(m) + (1 − 2m)r²`. This works as the slope tends to zero. Level paths sample the profile directly.
+
+[The grazing tests](../Tests/model.cpp) check both directions against Simpson integration within a single cubic piece. One deliberately extreme 100 km ray rises by less than a micrometre near the top of a 2 km fog layer. The original calculation transmitted 82.68% of the direct beam. The integral gives 93.78%. These are numerical stress tests on a flat layer. At those distances curvature and atmospheric variation also matter in a real landscape.
+
 ## Test the light that reaches the camera
 
 After the engine tests, run the following with Pillow installed. Set `OPENCLOUDS_CAPTURES` to an absolute directory outside the repository to relocate captures. Each run creates a fresh subdirectory.

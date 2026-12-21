@@ -177,18 +177,46 @@ struct LiquidColumn
         return interval(lo,split)+interval(split,hi);
     }
 
+    // Integrate the falling smoothstep on the part of [lo,hi] inside
+    // [peak,top]. With u measured down from the top, its cubic is
+    // f(u)=u^2*(3-2u). The mean over m +/- r is f(m)+(1-2m)*r^2.
+    // This avoids subtracting two nearly full columns on a grazing ray.
+    static double TaperArea(double lo, double hi, double peak, double top)
+    {
+        const double a = std::max(lo,peak), b = std::min(hi,top);
+        if (b<=a) return 0;
+        const double inverse = 1/(top-peak);
+        const double mid = 0.5*((top-a)+(top-b))*inverse;
+        const double radius = 0.5*(b-a)*inverse;
+        return (b-a)*(mid*mid*(3-2*mid)+radius*radius*(1-2*mid));
+    }
+
     double OpticalDepth(MetrePoint a, MetrePoint b, double length) const
     {
-        const double dz = b.z-a.z;
-        const bool level = std::abs(dz)<1.e-7;
-        const double mid = .5*(a.z+b.z);
-        const double cloud = level ? Layer((mid-base)/depth) :
-            (IntegratedLayer((b.z-base)/depth)-IntegratedLayer((a.z-base)/depth))*depth/dz;
-        double fog = 0;
-        if (fogExtinction>0)
+        const double lo = std::min(a.z,b.z), hi = std::max(a.z,b.z);
+        double cloud = 0;
+        if (extinction>0 && hi>base && lo<base+depth)
         {
-            fog = bankRadius>0 ? BankMean(a,b) : level ? Fog(mid/fogDepth) :
-                (IntegratedFog(b.z/fogDepth)-IntegratedFog(a.z/fogDepth))*fogDepth/dz;
+            if (hi==lo) cloud = Layer((lo-base)/depth);
+            else
+            {
+                const double peak = base+Cap*depth;
+                const double start = std::max(lo,base), end = std::min(hi,peak);
+                const double ramp = end>start ? (end-start)*((end-base)+(start-base))/(Cap*depth) : 0;
+                cloud = (ramp+2*TaperArea(lo,hi,peak,base+depth))/(hi-lo);
+            }
+        }
+        double fog = 0;
+        if (fogExtinction>0 && lo<fogDepth)
+        {
+            if (bankRadius>0) fog = BankMean(a,b);
+            else if (hi==lo) fog = Fog(lo/fogDepth);
+            else
+            {
+                const double shelf = FogShelf*fogDepth;
+                const double full = std::max(0.,std::min(hi,shelf)-lo);
+                fog = (full+TaperArea(lo,hi,shelf,fogDepth))/(hi-lo);
+            }
         }
         return std::max(0.,length*(cloud*extinction+fog*fogExtinction));
     }
