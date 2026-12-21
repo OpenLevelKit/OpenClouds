@@ -147,7 +147,18 @@ def terrain():
     g = Graph('/Game/CloudLab/M_Ridge')
     colour = g.shader('Speckled slopes',source('Ridge'),WorldCm=g.node('WorldPosition'),
                       Up=g.node('PixelNormalWS'),Field=g.texture('Field','Sky/T_Weather'))
-    g.save((colour,prop.MP_BASE_COLOR),(g.node('Constant',r=0.81),prop.MP_ROUGHNESS))
+    tint = g.vec('Climate',0.24,0.32,0.44,0.048)
+    coverage = g.shader('Aerial attenuation',"""
+float km = length(WorldCm-EyeCm)*1e-5;
+return exp(-Power.w*km);
+""",1,WorldCm=g.node('WorldPosition'),EyeCm=g.node('CameraPositionWS'),
+        Power=tint)
+    light = g.shader('Skylight fill and distance haze',"""
+return (1-Visible)*Climate.rgb+0.43*Visible*(Rock+0.036)*Climate.rgb;
+""",Visible=coverage,Rock=colour,Climate=tint)
+    base = g.shader('Reduce distant contrast','return Rock * Visible;',Rock=colour,Visible=coverage)
+    g.save((base,prop.MP_BASE_COLOR),(g.node('Constant',r=0.81),prop.MP_ROUGHNESS),
+           (light,prop.MP_EMISSIVE_COLOR))
 
 
 volume()

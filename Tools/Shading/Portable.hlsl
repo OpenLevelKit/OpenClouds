@@ -32,7 +32,7 @@ float3 lightVector = lerp(lunar,towards,Sun.w);
 float bright = saturate(dot(d,lightVector));
 float rim = 0.23*pow(bright,6)+0.62*pow(bright,46);
 float3 shell = lerp(float3(0.011,0.022,0.052),float3(0.31,0.43,0.57),Sun.w);
-float3 cloudTop = radiance*(1.09+rim)+shell*0.54;
+float3 cloudTop = radiance*(1.12+rim)+shell*0.48;
 [branch] if (Deck.w>0.0 && d.z>-0.02)
 {
     // One curved height field per deck. Reproject at the estimated cloud front,
@@ -44,7 +44,7 @@ float3 cloudTop = radiance*(1.09+rim)+shell*0.54;
     float2 iceUV = float2(dot(uv,Wind.xy),dot(uv,axis))*float2(0.63,1.53);
     uv = lerp(uv,iceUV,Optics.z);
     float4 front = Texture2DSampleLevel(Field,FieldSampler,uv,Mip);
-    uv += (front.gb-0.5)*0.026*Optics.y;
+    uv += (front.gb-0.5)*0.014*Optics.y;
     uv -= d.xy*(front.r-0.45)*0.042*Optics.y;
     float2 towardLight = lightVector.xy-d.xy*lightVector.z;
     float2 ray = normalize(towardLight+0.0001)*0.019;
@@ -59,23 +59,27 @@ float3 cloudTop = radiance*(1.09+rim)+shell*0.54;
     float base = lerp(a.r,clumps+0.485*a.r,Optics.y);
     float primary = lerp(base,0.50*a.r+0.39*a.a+0.11*b.a,Optics.z);
     float field = primary + (a.b-0.49)*0.075+(c.b-0.53)*0.057;
-    float threshold = 0.5+(0.5-Deck.w)*0.49;
+    float towerWeight = max(Shape.x,Shape.y);
+    float threshold = 0.507+(0.5-Deck.w)*0.49+0.086*towerWeight;
     float profile = smoothstep(threshold-0.061,threshold+0.115,field);
     float path = min(3.8,1/(mu+0.17));
     float optical = profile*depth*Optics.x*path*lerp(2.6,1.31,Optics.z);
-    float opacity = 1-exp(-optical);
+    float opacity = (1-exp(-optical)) * (1-smoothstep(Deck.x,Deck.x+depth,Observer.z));
     float soft = (a.r-w.r)*1.48+(a.r-u.r)*1.67;
     float micro = (a.g-u.g)*1.82+(b.g-v.g)*1.02;
     float gradient = lerp(soft,0.55*soft+0.45*micro,Optics.y);
     float density = saturate((field-threshold)*3.62+0.24);
-    float direct = saturate(0.69+gradient-0.5*density-0.28*shade);
+    float direct = saturate(0.57+gradient-0.65*density-0.28*shade);
     float3 scatter = lerp(shell*0.63,cloudTop,direct*direct);
-    scatter += (1-density)*radiance*(rim+0.11);
+    scatter += (1-density)*radiance*(rim*0.42+0.075);
     scatter *= (1-0.62*shade);
     scatter = lerp(scatter,lerp(horizon,shell*0.56,shade),1-exp(-0.027*dist));
     through = 1-opacity;
     colour = opacity*scatter;
 }
+background = colour+through*background;
+colour = 0;
+through = 1;
 // Local tower only. Sample across the line of sight rather than horizontal
 // slices. This keeps the silhouette continuous as the view crosses the horizon.
 if (Shape.x+Shape.y>0 && d.z>-0.02 && Deck.w>0)
@@ -103,10 +107,10 @@ if (Shape.x+Shape.y>0 && d.z>-0.02 && Deck.w>0)
                 sampleUV*2+float2(0.024,-0.041)*place.z,0.5);
             // @Storm
             float alpha = 1-exp(-tower*tStep*3.9*Optics.x);
-            float lit = saturate(0.18+0.46*h+0.46*(cells.g-0.42)+0.13*profile+
-                0.26*dot(float3(rel,0.65*(h-0.36)),lightVector)+0.17*(1-tower));
-            float3 billow = lerp(shell*0.62,cloudTop,lit*lit*0.75);
-            colour += through*alpha*lerp(billow,horizon,1-exp(-0.014*t));
+            float lit = saturate(0.16+0.54*h+1.06*(cells.g-0.42)+0.12*profile+
+                0.38*dot(float3(rel,0.65*(h-0.36)),lightVector)+0.10*(1-tower));
+            float3 billow = lerp(shell*0.43,cloudTop,lit*lit*0.74);
+            colour += through*alpha*lerp(billow,horizon,1-exp(-0.009*t));
             through *= 1-alpha;
             if (through<0.009) break;
         }

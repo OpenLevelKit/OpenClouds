@@ -19,15 +19,15 @@ if (Deck.w>0 && AltitudeKm > Deck.x && AltitudeKm < Deck.x+Deck.y)
         float4 cells = Texture3DSampleLevel(VolumeTex,VolumeTexSampler,
             float3(driftUV*2.0,AltitudeKm*0.063)-Flow.xyz,0);
         // @Storm
-        result = max(result*0.76,tower*(0.36+body.g*0.75));
+        result = max(result*0.76,tower*(0.065+body.g*0.50));
     }
     density = result * Optics.x * lerp(0.0061,0.0028,Optics.z);
 }
 if (Optics.w>0 && AltitudeKm>7.3 && AltitudeKm<8.7)
 {
     // @Cirrus
-    float altitudeIce = (AltitudeKm-8.0)/0.7;
-    density += 0.00069*ice*(1-altitudeIce*altitudeIce);
+    float altitudeIce = (AltitudeKm-8.0+0.44*(feather.g-0.50))/0.7;
+    density += 0.00041*ice*saturate(1-altitudeIce*altitudeIce);
 }
 if (Precip.x>0 && AltitudeKm<Deck.x)
 {

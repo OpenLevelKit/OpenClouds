@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
+#include "OpenCloudSky.h"
 #include "CloudLabMode.generated.h"
 
 class AOpenCloudSky;
@@ -19,9 +20,17 @@ public:
 private:
     UPROPERTY(Transient) TObjectPtr<AOpenCloudSky> Weather;
     UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Terrain;
     FString Output;
     int32 Frame = 0;
     bool bOverlay = true;
+    bool bHighView = false;
+    bool bScrubbing = false;
+    bool bDragging = false;
+    int32 Hover = -1;
+    FVector2D Cursor = FVector2D::ZeroVector;
+    void Select(EOpenCloudsPreset Type, double Seconds, double Hour, bool HighView);
+    void AimCamera();
     void Setup(APlayerController* Player);
     void Input(APlayerController* Player, float Seconds);
     void Capture();

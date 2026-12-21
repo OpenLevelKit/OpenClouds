@@ -9,17 +9,17 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "OpenCloudSky.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UnrealClient.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #include "Materials/MaterialInterface.h"
 #endif
 
-namespace CloudLab { void BuildRidges(UWorld* World); }
+namespace CloudLab { UMaterialInstanceDynamic* BuildRidges(UWorld* World); }
 namespace
 {
 using Preset = EOpenCloudsPreset;
-constexpr int32 CloudPresetCount = int32(OpenClouds::Profiles.size());
 constexpr double DefaultHour = 15.5;
 const FRotator CloudView(17,-119,0);
 const FVector Eye(0,0,7000);
@@ -60,7 +60,7 @@ const FStill Stills[] =
     {TEXT("Nimbostratus"),Preset::Nimbostratus,30},
     {TEXT("Stratocumulus"),Preset::Stratocumulus,30},
     {TEXT("Stratus"),Preset::Stratus,30},
-    {TEXT("Cumulonimbus"),Preset::Cumulonimbus,0,15,-82,11,false,{0,1760000,286000}}
+    {TEXT("Cumulonimbus"),Preset::Cumulonimbus,0,11,114,10,false,{740000,-1690000,268000}}
 };
 #endif
 }
@@ -80,7 +80,9 @@ void ACloudLabMode::Setup(APlayerController* Player)
     Camera->GetCameraComponent()->SetFieldOfView(82);
     Player->bAutoManageActiveCameraTarget = false;
     Player->SetViewTarget(Camera);
-    CloudLab::BuildRidges(World);
+    Player->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
+        .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+    Terrain = CloudLab::BuildRidges(World);
     auto* Haze = World->SpawnActor<AExponentialHeightFog>()->GetComponent();
     Haze->SetFogDensity(0.00124f);
     Haze->SetFogHeightFalloff(0.032f);
@@ -106,6 +108,27 @@ void ACloudLabMode::Setup(APlayerController* Player)
         FAssetCompilingManager::Get().FinishAllCompilation();
     }
 #endif
+    Player->bShowMouseCursor = Output.IsEmpty();
+    const auto Flag = [](const TCHAR* Name){ return FParse::Param(FCommandLine::Get(),Name); };
+    if (Flag(TEXT("CloudTower"))) Select(Preset::StormFront,990,14,true);
+    else if (Flag(TEXT("CloudRain"))) Select(Preset::StormFront,990,14,false);
+    else if (Flag(TEXT("CloudSunset"))) Select(Preset::Cumulus,140,18.15,false);
+    else if (Flag(TEXT("CloudNight"))) Select(Preset::Cumulus,130,0,false);
+    else if (Flag(TEXT("CloudClear"))) Select(Preset::Clear,0,DefaultHour,false);
+#if WITH_EDITOR
+    if (!GIsEditor && Flag(TEXT("CloudStudy")))
+    {
+        bOverlay = false;
+        Weather->SetRate(0);
+        if (Flag(TEXT("CloudShelter"))) Weather->ObserverExposure = 0;
+        if (Flag(TEXT("CloudEconomy"))) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality::Economy);
+        if (Flag(TEXT("CloudHigh"))) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality::High);
+        int32 Width, Height;
+        Player->GetViewportSize(Width,Height);
+        UE_LOG(LogTemp,Display,TEXT("Sky study %d x %d / %d streak budget / %.1f mm/h"),Width,Height,
+            Weather->GetStreakBudget(),Weather->SampleWeather(Eye,Weather->ObserverExposure).RainMmPerHour);
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("CloudLab renderer %s"),Weather->UsesVolume()?TEXT("volume"):TEXT("projection"));
 }
 
@@ -118,51 +141,22 @@ void ACloudLabMode::Tick(float Seconds)
     Player->GetViewportSize(Width,Height);
     if (!Width || !Height) return;
     if (!Weather) Setup(Player);
+    Camera->GetCameraComponent()->SetAspectRatioAxisConstraint(Width < Height*1.5 ?
+        AspectRatio_MaintainYFOV : AspectRatio_MaintainXFOV);
     if (!Output.IsEmpty() && Frame < 0) { ++Frame; return; }
     ++Frame;
     if (Output.IsEmpty()) Input(Player,Seconds);
     else Capture();
-}
-
-void ACloudLabMode::Input(APlayerController* Player, float Seconds)
-{
-    auto Hit = [Player](FKey Key) { return Player->WasInputKeyJustPressed(Key); };
-    auto Axis = [Player](FKey Positive,FKey Negative) {
-        return int(Player->IsInputKeyDown(Positive))-int(Player->IsInputKeyDown(Negative));
-    };
-    if (Hit(EKeys::H)) bOverlay = !bOverlay;
-    if (Hit(EKeys::SpaceBar)) Weather->bPaused = !Weather->bPaused;
-    if (Hit(EKeys::V)) Weather->SetRenderer(Weather->UsesVolume() ? EOpenCloudsRenderer::Projection :
-                                            EOpenCloudsRenderer::Volume,Weather->Quality);
-    if (Hit(EKeys::Q)) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality((int(Weather->Quality)+1)%3));
-    if (Hit(EKeys::E)) Weather->ObserverExposure = 1-Weather->ObserverExposure;
-    auto SetupForecast = Weather->Forecast;
-    int32 Step = int(Hit(EKeys::Right))-int(Hit(EKeys::Left));
-    if (Step || Hit(EKeys::R))
+    if (Terrain)
     {
-        SetupForecast.Preset = Step ? Preset((int(SetupForecast.Preset)+Step+CloudPresetCount)%CloudPresetCount) : Preset::StormFront;
-        Weather->SetForecast(SetupForecast);
-        Weather->bPaused = false;
+        const auto State = Weather->SampleWeather(Camera->GetActorLocation());
+        const float Sun = float(State.Daylight), Dusk = float(State.Twilight);
+        const float Mist = float(State.CloudShade);
+        const float Light = 0.058f+Sun*(1-0.55f*Mist);
+        const FLinearColor Tint((0.24f+0.3f*Dusk)*Light,(0.34f-0.08f*Dusk)*Light,
+                                (0.47f-0.21f*Dusk)*Light,0.046f+0.035f*Mist);
+        Terrain->SetVectorParameterValue(TEXT("Climate"),Tint);
     }
-    if (Hit(EKeys::T))
-    {
-        SetupForecast.DaySeconds = SetupForecast.DaySeconds>0 ? 0 : 2400;
-        Weather->SetForecast(SetupForecast,Weather->WeatherSeconds);
-    }
-    if (Hit(EKeys::N))
-    {
-        SetupForecast.DaySeconds = 0;
-        const double Hour = SetupForecast.StartHour;
-        SetupForecast.StartHour = Hour<5 ? DefaultHour : (Hour<17 ? 18.15 : 0);
-        Camera->SetActorRotation(Hour<5 ? CloudView : FRotator(Hour<17?13:22,Hour<17?-72:-177,0));
-        Weather->SetForecast(SetupForecast,Weather->WeatherSeconds);
-    }
-    const int32 Seek = Axis(EKeys::Up,EKeys::Down);
-    if (Seek) Weather->Seek(FMath::Clamp(Weather->WeatherSeconds+Seconds*270*Seek,0.,OpenClouds::MaxSeconds));
-    FRotator Aim = Camera->GetActorRotation();
-    Aim.Yaw += 42*Seconds*Axis(EKeys::D,EKeys::A);
-    Aim.Pitch = FMath::Clamp(Aim.Pitch+42*Seconds*Axis(EKeys::W,EKeys::S),-25.,89.);
-    Camera->SetActorRotation(Aim);
 }
 
 void ACloudLabMode::Capture()
@@ -193,40 +187,4 @@ void ACloudLabMode::Capture()
         FScreenshotRequest::RequestScreenshot(Output/Still.Name+TEXT(".png"),false,false);
     }
 #endif
-}
-
-void ACloudLabHUD::DrawHUD()
-{
-    Super::DrawHUD();
-    if (Canvas)
-        if (auto* Mode = GetWorld()->GetAuthGameMode<ACloudLabMode>()) Mode->Draw(*Canvas);
-}
-
-void ACloudLabMode::Draw(UCanvas& Canvas) const
-{
-    if (!bOverlay || !Weather) return;
-    const auto State = Weather->SampleWeather(Camera->GetActorLocation(),Weather->ObserverExposure);
-    const auto* Name = OpenClouds::Profiles[int(State.Preset)].name;
-    const double S = Canvas.SizeX/1440.0;
-    const double Top = Canvas.SizeY-108*S;
-    const FLinearColor Accent(FColor(149,222,255));
-    FCanvasTileItem Back(FVector2D(0,Top),FVector2D(Canvas.SizeX,108*S),FLinearColor(FColor(12,25,38)));
-    Canvas.DrawItem(Back);
-    auto Label = [&](const FString& Text, int X, int Y, int Size, FLinearColor Colour)
-    {
-        FSlateFontInfo Font(UEngine::GetMediumFont(),Size*S*0.75,TEXT("Bold"));
-        FCanvasTextItem Item(FVector2D(X*S,Top+Y*S),FText::FromString(Text),Font,Colour);
-        Item.bCentreY = true;
-        Canvas.DrawItem(Item);
-    };
-    Label(TEXT("CloudLab"),32,33,28,Accent);
-    Label(UTF8_TO_TCHAR(Name),205,33,25,FLinearColor::White);
-    const int Minutes = int(State.SolarHour*60);
-    const TCHAR* Tiers[] = {TEXT("Economy"),TEXT("Balanced"),TEXT("High")};
-    Label(FString::Printf(TEXT("%02d:%02d     %.1f - %.1f km      %.1f mm/h      %s   /   %s      %s"),
-        Minutes/60,Minutes%60,State.CloudBaseKm,State.CloudTopKm,State.RainMmPerHour,
-        Weather->UsesVolume() ? TEXT("Volume") : TEXT("Projection"),Tiers[int(Weather->Quality)],
-        Weather->bPaused ? TEXT("Paused") : TEXT("14x")),473,33,22,Accent);
-    Label(TEXT("Left / Right   Cloud    Up / Down   Seek    R   Storm    N   Light    T   Cycle    Space   Pause    WASD   Look    V   View    Q   Quality    E   Shelter    H   Hide"),
-          32,77,17,FLinearColor::White);
 }
