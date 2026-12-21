@@ -169,6 +169,9 @@ public:
     bool bCloudShadows = true;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
     bool bManageSunAndSkyLight = true;
+    /** Native managed lights only. Requires an HDR exposure range in the game camera. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering", meta=(EditCondition="bManageSunAndSkyLight"))
+    bool bEarthLighting = false;
     /** Optional fixed reflection source. Leave empty for real-time capture on desktop. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
     TObjectPtr<UTextureCube> ReflectionSource;
@@ -195,6 +198,14 @@ public:
     bool SetRate(double NewRate);
     UFUNCTION(BlueprintCallable, Category="OpenClouds")
     bool SetRenderer(EOpenCloudsRenderer Mode, EOpenCloudsQuality Detail);
+    /** Opt in to Epic's Earth sun and full moon. Preserves the request on projection. */
+    UFUNCTION(BlueprintCallable, Category="OpenClouds")
+    void SetEarthLighting(bool Enabled);
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    bool UsesEarthLighting() const { return bEarthLighting && bManageSunAndSkyLight && bNative; }
+    /** Match artistic emissive effects to this sky. Use the sampled SunDirection.Z. */
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    double EmissionScale(double SunHeight) const;
     UFUNCTION(BlueprintCallable, Category="OpenClouds")
     void RefreshSky();
 

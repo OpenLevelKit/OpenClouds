@@ -12,6 +12,19 @@ using OpenClouds::Private::Wrap;
 
 namespace
 {
+constexpr double EarthSunLux = 120000.0;
+constexpr double GameSunLux = 6.9;
+
+// Replenish scattering missed by the finite native march. This maps a
+// lower-face flux into this material's units. See the paired HDR sweeps in
+// Docs/EarthLighting.md. It never feeds back into the physical column.
+double EarthFill(double Tau, double Mu)
+{
+    constexpr double Unit = GameSunLux/(0.115*UE_DOUBLE_PI); // Diffuse.hlsl gain
+    const double Missing = 0.125 + 1.0/FMath::Max(0.25,Tau);
+    return OpenClouds::Ease(0.10,0.45,Mu)*(1 + Unit*Mu*Missing);
+}
+
 double SeedShift(int Seed)
 {
     uint32 H = uint32(Seed)*747796405u + 2891336453u;
@@ -20,16 +33,36 @@ double SeedShift(int Seed)
 }
 }
 
+double AOpenCloudSky::EmissionScale(double SunHeight) const
+{
+    // Preserve the approximate brightness of the artistic terms relative to
+    // daylight. Keep the night scale and all optical depths unchanged.
+    return UsesEarthLighting() && FMath::IsFinite(SunHeight) ? OpenClouds::Blend(1,EarthSunLux/GameSunLux,
+        OpenClouds::Ease(-0.08,0.27,SunHeight)) : 1.0;
+}
+
 void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
 {
     if (!bManageSunAndSkyLight) return;
     const FVector ToSun(F.sun.x,F.sun.y,F.sun.z);
     Sun->SetWorldRotation((-ToSun).Rotation());
     Moon->SetWorldRotation(ToSun.Rotation());
+    if (UsesEarthLighting())
+    {
+        // The atmosphere handles the slant path and the cloud shadow map
+        // handles local shade. Keep directional irradiance independent of the eye.
+        Sun->SetIntensity(float(EarthSunLux*OpenClouds::Ease(-0.20,-0.08,F.sun.z)));
+        Sun->SetLightColor(FLinearColor::White);
+        Moon->SetIntensity(float(0.26*OpenClouds::Ease(-0.20,-0.08,-F.sun.z)));
+        Moon->SetLightColor(FLinearColor::White);
+        SkyLight->SetIntensity(AmbientScale);
+        SkyLight->SetLightColor(FLinearColor::White);
+        return;
+    }
     const double Elevation = OpenClouds::Ease(-0.065,0.10,F.sun.z);
     const double Night = 1-F.daylight;
     const double LowSun = F.twilight;
-    Sun->SetIntensity(float(6.9*Elevation*(1-0.57*Shade)+F.flash*1.3));
+    Sun->SetIntensity(float(GameSunLux*Elevation*(1-0.57*Shade)+F.flash*1.3));
     Sun->SetLightColor(Four(1,0.91-0.32*LowSun,0.77-0.48*LowSun,1));
     Moon->SetIntensity(float(0.26*Night*(1-0.72*Shade)));
     Moon->SetLightColor(FLinearColor(0.48f,0.64f,1.f));
@@ -68,9 +101,16 @@ void AOpenCloudSky::UpdateWeather()
         const auto Pair = OpenClouds::LiquidPhase(Radius);
         return Four(Pair.peak,Pair.broad,Pair.weight);
     };
-    const auto Budget = L.ColumnLight(S.liquid,F.sun.z);
-    const auto Transport = Four(Budget.reflected,Budget.diffuse,
-        bManageSunAndSkyLight ? FMath::Sqrt(FMath::Max(0.,F.sun.z)) : 0.,F.twilight);
+    // The native volume emits above the separate fog pass. Do not brighten
+    // the cloud base with light scattered by fog below the cloud.
+    const bool EarthDeck = Marine && UsesEarthLighting();
+    const double Tau = L.extinction*L.depth;
+    const auto Budget = EarthDeck ? OpenClouds::SolarBudget(Tau,
+        OpenClouds::LiquidPhase(S.liquid.radiusMicrons).MeanCosine(),F.sun.z) : L.ColumnLight(S.liquid,F.sun.z);
+    const double Fill = EarthDeck ? EarthFill(Tau,F.sun.z) : 1.0;
+    const double Gain = EmissionScale(F.sun.z);
+    const auto Transport = Four(Budget.reflected,Budget.diffuse*Fill,
+        bManageSunAndSkyLight ? Gain*FMath::Sqrt(FMath::Max(0.,F.sun.z)) : 0.,F.twilight);
     const FLinearColor Medium = Four(L.base,L.depth,L.extinction,S.liquid.relief);
     auto* M = bNative ? VolumeMaterial.Get() : SkyMaterial.Get();
     const auto& D = F.deck;
@@ -108,7 +148,7 @@ void AOpenCloudSky::UpdateWeather()
     const double Angle = S.heading*OpenClouds::Radians;
     M->SetVectorParameterValue(TEXT("Deck"),Four(D.baseKm,D.depthKm,D.scaleKm,Marine && !bNative ? 0 : D.cover));
     M->SetVectorParameterValue(TEXT("Optics"),Four(D.extinction,D.puff,D.fibre,F.veil));
-    const auto Shape = Four(F.core,F.anvil,S.windShear,F.flash);
+    const auto Shape = Four(F.core,F.anvil,S.windShear,F.flash*Gain);
     const auto Wind = Four(std::cos(Angle),std::sin(Angle));
     M->SetVectorParameterValue(TEXT("Cell"),Four(F.cellX,F.cellY,1/F.radius));
     M->SetVectorParameterValue(TEXT("Precip"),Four(FMath::Min(1.0,F.peak/32),F.local?1:0));
@@ -136,7 +176,7 @@ void AOpenCloudSky::UpdateWeather()
         LiquidMaterial->SetVectorParameterValue(TEXT("Sky"),Sky);
         LiquidMaterial->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
         LiquidMaterial->SetVectorParameterValue(TEXT("Medium"),PortableDeck ? Medium : FLinearColor::Transparent);
-        LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples));
+        LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples,Gain));
         LiquidMaterial->SetVectorParameterValue(TEXT("Bank"),Four(L.bankX,L.bankY,L.bankRadius));
         LiquidMaterial->SetVectorParameterValue(TEXT("Phase"),Phase(S.liquid.radiusMicrons));
         LiquidMaterial->SetVectorParameterValue(TEXT("FogPhase"),Phase(S.liquid.fogRadiusMicrons));

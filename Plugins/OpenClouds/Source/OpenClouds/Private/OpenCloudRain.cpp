@@ -178,7 +178,7 @@ void AOpenCloudSky::RenderRain(const OpenClouds::Frame& F, const FVector& Eye, A
     Material->SetVectorParameterValue(TEXT("Travel"),Four(Wrap(Shift.X),Wrap(Shift.Y),Wrap(Shift.Z)));
     Material->SetVectorParameterValue(TEXT("Box"),Four(Box,Box,Box));
     Material->SetVectorParameterValue(TEXT("Drizzle"),Four(Speed.X,Speed.Y,Speed.Z,Intensity));
-    const double Brightness = (0.16+F.daylight*0.74+F.flash)*(bNative ? 1.0 : 1.33);
+    const double Brightness = (0.16+F.daylight*0.74+F.flash)*(bNative ? EmissionScale(F.sun.z) : 1.33);
     Material->SetVectorParameterValue(TEXT("Tint"),Four(0.53*Brightness,0.69*Brightness,
         0.86*Brightness,0.13+(bNative ? 0.19 : 0.33)*Intensity));
 }

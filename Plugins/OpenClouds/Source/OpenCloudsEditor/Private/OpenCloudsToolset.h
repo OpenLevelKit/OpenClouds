@@ -14,6 +14,7 @@ struct FCloudReport
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") bool bPreview = false;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") bool bPlaying = false;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") bool bVolume = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") bool bEarthLighting = false;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Seconds = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") FOpenCloudsSample Weather;
 };
@@ -51,6 +52,11 @@ public:
     /** Set a forecast and time on an existing editor sky by Id. Supports editor Undo for placed actors. */
     UFUNCTION(BlueprintCallable, meta=(AICallable, AIAccessMode="Write"), Category="OpenClouds")
     static FCloudReport ApplyClouds(const FString& Id, const FOpenCloudsForecast& Forecast, double Seconds);
+
+    /** Toggle the native Earth sun and full moon by Id without changing the forecast or camera.
+     *  Requires managed native lighting and a game camera prepared for daylight exposure. */
+    UFUNCTION(BlueprintCallable, meta=(AICallable, AIAccessMode="Write"), Category="OpenClouds")
+    static FCloudReport SetCloudLighting(const FString& Id, bool Enabled);
 
     /** Remove only the preview owned by these tools. */
     UFUNCTION(BlueprintCallable, meta=(AICallable, AIAccessMode="Write"), Category="OpenClouds")

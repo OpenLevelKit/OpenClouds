@@ -33,6 +33,11 @@
       "description": "Change the forecast and elapsed time on the specified editor actor outside Play. Placed actors support Undo."
     },
     {
+      "name": "SetCloudLighting",
+      "access": "Write",
+      "description": "Enable or disable Earth lighting on a managed native sky by Id outside Play. Leaves the forecast and camera alone. Placed actors support Undo."
+    },
+    {
       "name": "DiscardClouds",
       "access": "Write",
       "description": "Remove only the matching transient preview outside Play."

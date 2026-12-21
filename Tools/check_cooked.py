@@ -109,6 +109,6 @@ def check_containers(paths, policy, tool, files):
 
 def check_clouds(contents):
     needed = {"m_skyprojection", "t_weather", "m_rain", "m_ridge", "m_liquidpath", "m_airframe"}
-    desktop = {"m_starfield", "t_vapour", "m_cloudvolume", "m_cloudbeer"}
+    desktop = {"m_earthsky", "m_graycard", "m_starfield", "t_vapour", "m_cloudvolume", "m_cloudbeer"}
     if not needed <= contents or desktop & contents:
         raise ContainerError("missing projected assets or unexpected native sky assets in the web cook")

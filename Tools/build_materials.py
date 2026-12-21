@@ -15,7 +15,7 @@ registry.scan_paths_synchronous(['/OpenClouds'], force_rescan=True)
 
 def source(name):
     code = (root / (name + '.hlsl')).read_text(encoding='utf-8')
-    for block in ('Coverage', 'Cirrus', 'Celestial', 'Storm', 'Marine', 'FogBank'):
+    for block in ('Coverage', 'Cirrus', 'Celestial', 'Stars', 'Storm', 'Marine', 'FogBank'):
         marker = '// @' + block
         if marker in code:
             code = code.replace(marker, source(block))
@@ -135,6 +135,28 @@ return Air.rgb + nightLights + evening * float3(0.0018,0.004,0.012) + warmth*(so
     g.save((sky,prop.MP_EMISSIVE_COLOR))
 
 
+def earth():
+    # These nodes use the lights' angular diameters and atmosphere transmittance.
+    # Unreal excludes the disks in reflection captures to avoid double specular.
+    g = Graph('Native/M_EarthSky',shading_model=unlit,
+              is_sky=True,two_sided=True,cast_ray_traced_shadows=False)
+    sky = g.shader('Atmosphere with physical light disks',source('Stars') + """
+return Air.rgb + SolarDisk.rgb + LunarDisk.rgb + above*evening*stars*float3(.028,.035,.040);
+""",Air=g.node('SkyAtmosphereViewLuminance'),
+        SolarDisk=g.node('SkyAtmosphereLightDiskLuminance',light_index=0),
+        LunarDisk=g.node('SkyAtmosphereLightDiskLuminance',light_index=1),
+        ToEye=g.node('CameraVectorWS'),Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1))
+    g.save((sky,prop.MP_EMISSIVE_COLOR))
+
+
+def meter():
+    # Editor-only diffuse receptor for the HDR check. No ambient occlusion or specular.
+    g = Graph('/Game/Diagnostics/M_GrayCard')
+    g.save((g.node('Constant',r=.18),prop.MP_BASE_COLOR),
+           (g.node('Constant',r=1),prop.MP_ROUGHNESS),
+           (g.node('Constant',r=0),prop.MP_SPECULAR))
+
+
 def liquid():
     g = Graph('Sky/M_LiquidPath',shading_model=unlit, two_sided=True,disable_depth_test=True,
               blend_mode=u.BlendMode.BLEND_TRANSLUCENT,cast_ray_traced_shadows=False,
@@ -143,7 +165,7 @@ def liquid():
         ToEye=g.node('CameraVectorWS'),Depth=g.node('SceneDepth'),EyeDepth=g.node('PixelDepth'),
         CameraCm=g.node('CameraPositionWS'),WorldCm=g.node('WorldPosition'),OriginCm=g.vec('OriginCm',0,0,0,0),
         Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1),Medium=g.vec('Medium',193,377,0,0),
-        Mist=g.vec('Mist',120,0,16,0),Drift=g.vec('Drift',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0),
+        Mist=g.vec('Mist',120,0,16,1),Drift=g.vec('Drift',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0),
         Phase=g.vec('Phase',.99,.73,.49,0),FogPhase=g.vec('FogPhase',.986,.712,.479,0),
         Transport=g.vec('Transport',0,0,0,0),Bank=g.vec('Bank',0,0,0,0),
         Wind=g.vec('Wind',1,0,0,0),Flow=g.vec('Flow',0,0,0,0),Field=g.texture('Field','Sky/T_Weather'))
@@ -199,7 +221,8 @@ return (1-Visible)*Climate.rgb+0.43*Visible*(Rock+0.036)*Climate.rgb;
 
 
 builders = dict(volume=volume, beer=lambda: volume(True), stars=lambda: skydome(False),
-                projection=lambda: skydome(True), liquid=liquid, rain=shower, terrain=terrain, airframe=airframe)
+                projection=lambda: skydome(True), earth=earth, meter=meter, liquid=liquid,
+                rain=shower, terrain=terrain, airframe=airframe)
 selection = os.environ.get("OPENCLOUDS_MATERIALS", "all")
 for key in (builders if selection == "all" else selection.split(",")):
     builders[key]()

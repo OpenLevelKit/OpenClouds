@@ -40,6 +40,7 @@ For artistic layers, use **Cover Bias** to open gaps or fill them. **Altitude Sc
 ## Set direction, time and scale
 
 - Place one sky upright at unit scale. Its position is the weather origin. Distances in the level and actor queries use centimetres. The XY plane follows Unreal world axes. Heading zero travels towards +X, 90° towards +Y. The heading gives the direction **towards** which the cloud moves.
+- For physical directional light units on a native HDR project, see [Earth lighting and the ground measurement](EarthLighting.md). The default game exposure and the WebGPU sky keep their original brightness scale.
 - The solar clock uses local solar time, latitude, day of year and a north angle from +X. The moon is opposite the sun. Stars are procedural. This model omits time zones, refraction, a lunar ephemeris and civil calendar conversion. The sun direction points towards the sun. Negate it to get the direction of sunlight entering water.
 - **Day Seconds** is the number of weather seconds in one solar day. Zero holds the sun. **Rate** is weather seconds per elapsed second. CloudLab normally advances at 14×. The clock starts at zero, allows direct seeks and stops increasing at 315,576,000 seconds.
 - Individual drops move at visual speed, even during a time lapse. **Paused** holds both clocks. **Seek** sets both to the requested time. Identical inputs reproduce the forecast. Temporal rendering history, exposure, frame cadence and local geometry can still affect pixels.

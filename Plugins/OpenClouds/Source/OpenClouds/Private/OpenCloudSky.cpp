@@ -76,13 +76,10 @@ AOpenCloudSky::AOpenCloudSky()
         Light->SetupAttachment(RootComponent);
         Light->SetMobility(EComponentMobility::Movable);
         Light->SetAtmosphereSunLight(true);
-        Light->SetLightSourceAngle(Light==Sun ? 1.15f : 2.1f);
     }
     Moon->SetAtmosphereSunLightIndex(1);
     Moon->SetCastShadows(false);
     Sun->CloudShadowExtent = 24.0f;
-    Sun->CloudShadowOnAtmosphereStrength = 0.14f;
-    Sun->CloudShadowOnSurfaceStrength = 0.62f;
     SkyDome = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SkyBackground"));
     SkyDome->SetupAttachment(RootComponent);
     SkyDome->SetRelativeScale3D(FVector(180000)); // 90 km radius.
@@ -187,6 +184,13 @@ bool AOpenCloudSky::SetRenderer(EOpenCloudsRenderer Mode, EOpenCloudsQuality Det
     Quality = Detail;
     RefreshSky();
     return IsWeatherReady();
+}
+
+void AOpenCloudSky::SetEarthLighting(bool Enabled)
+{
+    if (bEarthLighting == Enabled) return;
+    bEarthLighting = Enabled;
+    RefreshSky();
 }
 
 bool AOpenCloudSky::IsWeatherReady() const
@@ -299,10 +303,11 @@ void AOpenCloudSky::RefreshSky()
     }
     else Clouds->SetVisibility(false);
     Air->SetVisibility(bNative);
-    Air->SetSkyLuminanceFactor(FLinearColor(1.42f,1.58f,1.77f));
+    const bool Earth = UsesEarthLighting();
+    Air->SetSkyLuminanceFactor(Earth ? FLinearColor::White : FLinearColor(1.42f,1.58f,1.77f));
     SkyDome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-    SkyMaterial = Instance(this,bNative ? TEXT("/OpenClouds/Native/M_Starfield.M_Starfield")
-                                         : TEXT("/OpenClouds/Sky/M_SkyProjection.M_SkyProjection"));
+    SkyMaterial = Instance(this,!bNative ? TEXT("/OpenClouds/Sky/M_SkyProjection.M_SkyProjection") :
+        Earth ? TEXT("/OpenClouds/Native/M_EarthSky.M_EarthSky") : TEXT("/OpenClouds/Native/M_Starfield.M_Starfield"));
     SkyDome->SetMaterial(0,SkyMaterial);
     LiquidShell->SetStaticMesh(SkyDome->GetStaticMesh());
     if (!LiquidMaterial) LiquidMaterial = Instance(this,TEXT("/OpenClouds/Sky/M_LiquidPath.M_LiquidPath"));
@@ -310,6 +315,11 @@ void AOpenCloudSky::RefreshSky()
     SkyDome->SetVisibility(SkyMaterial!=nullptr);
     if (!RainMaterial) RainMaterial = Instance(this,TEXT("/OpenClouds/Sky/M_Rain.M_Rain"));
     Streaks->SetMaterial(0,RainMaterial);
+    // Apply the same diameters to the atmosphere disks and specular highlights.
+    Sun->SetLightSourceAngle(Earth ? 0.545f : 1.15f);
+    Moon->SetLightSourceAngle(Earth ? 0.568f : 2.1f);
+    Sun->CloudShadowOnAtmosphereStrength = Earth ? 1.0f : 0.14f;
+    Sun->CloudShadowOnSurfaceStrength = Earth ? 1.0f : 0.62f;
     Sun->bCastCloudShadows = bNative && bCloudShadows;
     Sun->CloudShadowMapResolutionScale = High ? 2.f : 1.f;
     Sun->MarkRenderStateDirty();

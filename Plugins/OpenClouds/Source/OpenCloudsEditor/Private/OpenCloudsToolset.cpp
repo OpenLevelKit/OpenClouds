@@ -56,6 +56,7 @@ FCloudReport UOpenCloudsToolset::Describe(const AOpenCloudSky* Sky) const
     Result.bPlaying = GEditor && GEditor->PlayWorld;
     Result.bPreview = Preview.Get()==Sky;
     Result.bVolume = Sky->UsesVolume();
+    Result.bEarthLighting = Sky->UsesEarthLighting();
     Result.Seconds = Sky->WeatherSeconds;
     Result.Weather = Sky->SampleWeather(Sky->GetActorLocation());
     return Result;
@@ -136,6 +137,23 @@ FCloudReport UOpenCloudsToolset::ApplyClouds(const FString& Id, const FOpenCloud
     FScopedTransaction Undo(NSLOCTEXT("OpenClouds","ChangeSky","Set OpenClouds forecast"),bPlaced);
     if (bPlaced) Sky->Modify();
     if (!Sky->SetForecast(Forecast,Seconds)) return WeatherError(TEXT("Invalid forecast."));
+    GEditor->RedrawLevelEditingViewports();
+    return Tool->Describe(Sky);
+}
+
+FCloudReport UOpenCloudsToolset::SetCloudLighting(const FString& Id, bool Enabled)
+{
+    if (!GEditor || GEditor->PlayWorld) return WeatherError(TEXT("Change lighting outside Play."));
+    auto* Tool = GEditor->GetEditorSubsystem<UOpenCloudsToolset>();
+    auto* Sky = FindSky(Id);
+    if (!Tool || !Sky) return WeatherError(TEXT("List skies in the active editor world first."));
+    if (Enabled && (!Sky->UsesVolume() || !Sky->bManageSunAndSkyLight))
+        return WeatherError(TEXT("Earth lighting requires managed lights on the native renderer."));
+    if (Sky->bEarthLighting == Enabled) return Tool->Describe(Sky);
+    const bool bPlaced = !Sky->HasAnyFlags(RF_Transient);
+    FScopedTransaction Undo(NSLOCTEXT("OpenClouds","LightSky","Set OpenClouds lighting"),bPlaced);
+    if (bPlaced) Sky->Modify();
+    Sky->SetEarthLighting(Enabled);
     GEditor->RedrawLevelEditingViewports();
     return Tool->Describe(Sky);
 }

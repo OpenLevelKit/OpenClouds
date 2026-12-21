@@ -10,9 +10,12 @@ OpenClouds is free MIT software. Copy the complete plugin folder into an Unreal 
 | SampleClouds | Read an existing sky by Id at any time and world position in centimetres without seeking. |
 | PreviewClouds | Create a transient preview in an editor level with no placed OpenCloudSky, outside Play. |
 | ApplyClouds | Change the forecast and elapsed time on the specified editor actor outside Play. Placed actors support Undo. |
+| SetCloudLighting | Enable or disable Earth lighting on a managed native sky by Id outside Play. Leaves the forecast and camera alone. Placed actors support Undo. |
 | DiscardClouds | Remove only the matching transient preview outside Play. |
 
 Use the exact Id returned by ListClouds or PreviewClouds. A preview is temporary. Replacing a preview invalidates its old Id. ApplyClouds changes the entire forecast, so carry through every setting you want to retain. The tools never save a level. Use a blank test level without another sky, directional light or atmosphere when previewing.
+
+Check `bVolume` and `bEarthLighting` on the live actor. An agent can use SetCloudLighting with the target Id and a boolean Enabled. Check the game's [exposure range](EarthLighting.md) before opting in. Query the result and preserve the previous setting when making a temporary comparison. A light setting changes the render, so PlanClouds has no active renderer or light setting to report.
 
 Pass explicit exposure for point samples. Rain fades near the base and vanishes above it. A local camera roof check affects visible streaks. It never performs a trace on behalf of these read-only queries.
 

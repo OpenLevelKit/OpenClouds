@@ -136,6 +136,51 @@ bool FOpenCloudsWeatherTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsLightTest,"OpenClouds.Runtime.EarthLight",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOpenCloudsLightTest::RunTest(const FString& Parameters)
+{
+    auto* Sky = SpawnTestSky();
+    if (!TestNotNull(TEXT("Sun and atmosphere"),Sky)) return false;
+    ON_SCOPE_EXIT { Sky->Destroy(); };
+    TestFalse(TEXT("Opt in only"),Sky->UsesEarthLighting());
+    FOpenCloudsForecast Input;
+    Input.Preset = EOpenCloudsPreset::Clear;
+    Input.DayOfYear = 81;
+    Input.Latitude = 0;
+    Input.StartHour = 12;
+    TestTrue(TEXT("Noon"),Sky->SetForecast(Input));
+    const float Default = Sky->Sun->Intensity;
+    Sky->SetEarthLighting(true);
+    TestTrue(TEXT("Earth native material"),Sky->UsesEarthLighting() && Sky->IsWeatherReady());
+    TestEqual(TEXT("Clear noon lux"),Sky->Sun->Intensity,120000.f);
+    TestEqual(TEXT("Sun diameter (deg)"),Sky->Sun->LightSourceAngle,.545f);
+    Input.Preset = EOpenCloudsPreset::MarineLayer;
+    TestTrue(TEXT("Cloud layer"),Sky->SetForecast(Input));
+    TestEqual(TEXT("No second attenuation of shadow map"),Sky->Sun->Intensity,120000.f);
+    Input.StartHour = 0;
+    TestTrue(TEXT("Midnight"),Sky->SetForecast(Input));
+    TestEqual(TEXT("No sun underground"),Sky->Sun->Intensity,0.f);
+    TestEqual(TEXT("Full moon lux"),Sky->Moon->Intensity,.26f);
+    TestEqual(TEXT("Moon diameter (deg)"),Sky->Moon->LightSourceAngle,.568f);
+    Input.Preset = EOpenCloudsPreset::Clear;
+    Input.StartHour = 12;
+    Sky->SetForecast(Input);
+    Sky->SetRenderer(EOpenCloudsRenderer::Projection,EOpenCloudsQuality::Balanced);
+    TestFalse(TEXT("Projection fallback"),Sky->UsesEarthLighting());
+    TestEqual(TEXT("Normal exposure on projection"),Sky->Sun->Intensity,Default);
+    Sky->SetRenderer(EOpenCloudsRenderer::Volume,EOpenCloudsQuality::Balanced);
+    TestTrue(TEXT("Restore request"),Sky->UsesEarthLighting());
+    Sky->bManageSunAndSkyLight=false;
+    Sky->RefreshSky();
+    TestFalse(TEXT("Unmanaged lights"),Sky->UsesEarthLighting() || Sky->Sun->IsVisible());
+    Sky->bManageSunAndSkyLight=true;
+    Sky->SetEarthLighting(false);
+    TestEqual(TEXT("Restore sun"),Sky->Sun->Intensity,Default);
+    TestEqual(TEXT("Restore size"),Sky->Sun->LightSourceAngle,1.15f);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsRenderTest,"OpenClouds.Runtime.Renderers",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FOpenCloudsRenderTest::RunTest(const FString& Parameters)
