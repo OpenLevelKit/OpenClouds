@@ -1,5 +1,6 @@
 """Profile repeatable weather scenes and paired shelter views. Keep raw CSVs private."""
 import csv
+import math
 import os
 from pathlib import Path
 import re
@@ -35,12 +36,24 @@ def summarize(path, token):
         raise ValueError("Incomplete 720-frame capture")
     frame, game, render, gpu = zip(*frames[-480:])
     median = statistics.median
-    if median(gpu) <= 0:
+    if not all(math.isfinite(x) for row in frames[-480:] for x in row) or median(gpu) <= 0:
         raise ValueError("GPU clock unavailable")
-    return median(frame), sorted(frame)[455], median(game), median(render), median(gpu)
+    return median(frame), sorted(frame)[455], median(game), median(render), median(gpu), statistics.fmean(frame)
 
 
-def profile(editor, project, mode, pairs, suite):
+MODES = ("Projection", "Economy", "Balanced", "High")
+
+
+def schedule(scenes, modes, pair):
+    # Reverse scene order each pass and rotate mode order within a scene.
+    # With four passes each mode occupies every position for every scene.
+    for scene in scenes if pair % 2 == 0 else reversed(scenes):
+        start = (scenes.index(scene) + pair) % len(modes)
+        for mode in modes[start:] + modes[:start]:
+            yield mode, scene
+
+
+def profile(editor, project, choice, pairs, suite):
     folder = project.parent / "Saved/Profiling"
     # Installed engines may place CSVs in the per-user engine folder.
     roots = {(folder / "CSV").resolve(),
@@ -51,13 +64,14 @@ def profile(editor, project, mode, pairs, suite):
     if suite == "liquid":
         options = {"above":["-CloudFlight"], "inside":["-CloudInterior"],
                    "fog":["-CloudFog"], "bank":["-CloudFog","-CloudBank"]}
-    runs = {key: [] for key in options}
-    flags = ["-d3d12","-sm6"]
-    if mode != "Balanced":
-        flags.append("-Cloud"+mode)
-    print(f"{mode} 1920x1080   frame p95 game render GPU (ms)", flush=True)
+    modes = MODES if choice == "Compare" else (choice,)
+    runs = {(m, name): [] for m in modes for name in options}
+    print(f"{choice} 1920x1080   frame p95 game render GPU mean-frame (ms)", flush=True)
     for pair in range(pairs):
-        for detail in (tuple(runs) if pair % 2 == 0 else tuple(reversed(runs))):
+        for mode, detail in schedule(tuple(options), modes, pair):
+            flags = ["-d3d12","-sm6"]
+            if mode != "Balanced":
+                flags.append("-Cloud"+mode)
             key = uuid.uuid4().hex
             out = folder / "Clouds" / key
             out.mkdir(parents=True)
@@ -92,10 +106,12 @@ def profile(editor, project, mode, pairs, suite):
             if len(files) != 1 or files[0].parent not in roots:
                 raise ValueError("Missing or ambiguous profiler output")
             result = summarize(files[0], key)
-            runs[detail].append(result)
-            print(detail, pair + 1, *(round(v, 3) for v in result), flush=True)
-    for name, samples in runs.items():
-        print(name, "median", *(round(statistics.median(group), 3) for group in zip(*samples)))
+            runs[mode, detail].append(result)
+            print(mode, detail, pair + 1, *(round(v, 3) for v in result), flush=True)
+    for (mode, name), samples in runs.items():
+        gpu = [sample[4] for sample in samples]
+        print(mode, name, "median", *(round(statistics.median(group), 3) for group in zip(*samples)),
+              "GPU range", round(min(gpu), 3), round(max(gpu), 3))
 
 
 if __name__ == "__main__":

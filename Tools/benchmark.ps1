@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1,12)][int]$Pairs=3,
-    [ValidateSet('Projection','Economy','Balanced','High')][string]$Mode='Balanced',
+    [ValidateSet('Projection','Economy','Balanced','High','Compare')][string]$Mode='Balanced',
     [switch]$Liquid,
     [string]$EngineRoot=$env:UE_59_ROOT
 )
