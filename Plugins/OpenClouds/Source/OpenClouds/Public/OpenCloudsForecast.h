@@ -1,6 +1,7 @@
 // A stateless, art-directed sky model. No engine headers or global random state.
 #pragma once
 
+#include "OpenCloudsOptics.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,7 +15,7 @@ constexpr double MaxSeconds = 315576000.0;
 enum class Preset : std::uint8_t
 {
     Clear, Cirrus, Cirrocumulus, Cirrostratus, Altocumulus, Altostratus, Nimbostratus,
-    Stratocumulus, Stratus, Cumulus, Cumulonimbus, StormFront, Count
+    Stratocumulus, Stratus, Cumulus, Cumulonimbus, StormFront, MarineLayer, CoastalFog, Count
 };
 
 struct Layer
@@ -44,7 +45,9 @@ constexpr std::array<Profile, static_cast<unsigned>(Preset::Count)> Profiles{{
     {"Stratus",        {0.32, 0.63, 31, 0.92, 1.0, 0.04, 0.09}, 0.00,  0},
     {"Cumulus",        {1.17, 2.18, 27, 0.43, 1.4, 0.97, 0.00}, 0.22,  0},
     {"Cumulonimbus",   {0.74,11.50, 39, 0.56, 2.2, 1.00, 0.00}, 0.18, 36},
-    {"StormFront",     {0.74,11.50, 39, 0.56, 2.2, 1.00, 0.00}, 0.18, 36}
+    {"StormFront",     {0.74,11.50, 39, 0.56, 2.2, 1.00, 0.00}, 0.18, 36},
+    {"MarineLayer",    {0.193,0.377,12, 1.00, 1.0, 0.40, 0.00}, 0.00,  0},
+    {"CoastalFog",     {1.00, 1.00, 24, 0.00, 0.0, 0.00, 0.00}, 0.00,  0}
 }};
 
 struct Settings
@@ -67,11 +70,12 @@ struct Settings
     double radiusKm = 4.6;
     double duration = 1800;        // Simulated seconds for a single passage.
     bool lightning = false;
+    LiquidSettings liquid{};
 };
 
 inline bool Valid(const Settings& s)
 {
-    return s.sky < Preset::Count && s.startHour >= 0 && s.startHour < 24 &&
+    return s.liquid.Valid() && s.sky < Preset::Count && s.startHour >= 0 && s.startHour < 24 &&
         (s.daySeconds == 0 || (s.daySeconds >= 1 && s.daySeconds <= MaxSeconds)) &&
         s.latitude >= -90 && s.latitude <= 90 && s.dayOfYear >= 1 && s.dayOfYear <= 366 &&
         std::isfinite(s.northDegrees) && std::abs(s.northDegrees) <= 360 &&
@@ -106,6 +110,7 @@ inline Direction SunDirection(double hour, double latitude, int day, double nort
 struct Frame
 {
     Layer deck{};
+    LiquidColumn liquid{};
     double veil = 0;
     Direction sun{}, wind{};
     double hour = 0, daylight = 0, twilight = 0;
@@ -185,6 +190,18 @@ inline bool Evaluate(const Settings& s, double seconds, Frame& out)
     f.deck.depthKm *= s.depthScale;
     f.veil = Saturate(f.veil*s.highCoverScale);
     f.deck.cover = Saturate(f.deck.cover+s.coverBias);
+    auto liquid = s.liquid;
+    liquid.surfaceFog |= s.sky == Preset::CoastalFog;
+    f.liquid = LiquidColumn::From(liquid,s.sky == Preset::MarineLayer);
+    if (s.sky==Preset::MarineLayer)
+    {
+        f.deck.baseKm = f.liquid.base*0.001;
+        f.deck.depthKm = f.liquid.depth*0.001;
+        f.deck.cover = f.liquid.extinction>0 ? 1 : 0;
+        // Only a shading weight. The volume reads extinction directly in 1/m.
+        f.deck.extinction = 1-std::exp(-f.liquid.extinction*f.liquid.depth);
+    }
+    if (s.sky==Preset::CoastalFog) f.deck.cover = 0;
     f.peak *= s.rainScale;
     f.wind = {dx*s.speed,dy*s.speed,0};
     out = f;

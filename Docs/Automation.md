@@ -6,6 +6,7 @@ OpenClouds is free MIT software. Copy the complete plugin folder into an Unreal 
 | --- | --- |
 | ListClouds | Read live skies and origin samples in Play or the current editor world. |
 | PlanClouds | Read a proposed forecast at an offset in centimetres, without creating an actor. |
+| PlanCloudPath | Read direct transmission between offsets in centimetres through the marine layer and fog. Check bValid. |
 | SampleClouds | Read an existing sky by Id at any time and world position in centimetres without seeking. |
 | PreviewClouds | Create a transient preview in an editor level with no placed OpenCloudSky, outside Play. |
 | ApplyClouds | Change the forecast and elapsed time on the specified editor actor outside Play. Placed actors support Undo. |
@@ -20,6 +21,12 @@ Pass explicit exposure for point samples. Rain fades near the base and vanishes 
 > Find the OpenClouds editor tools and inspect their schemas. Use PlanClouds on StormFront with a 1,800 second duration, a 4.6 km radius and wind at 8 m/s. Sample the origin at 200 and 990 seconds. At the later time also sample 700,000 cm north and the origin under full shelter. Return rain in mm/h, the base and top in km and the solar hour. Leave actors, clocks and files untouched.
 
 At the origin expect 0 then 36 mm/h. With exposure zero or the offset above expect 0 at the peak. The origin sample is at the centre of the downpour at 55% of the timeline.
+
+## Measure a sight line
+
+> Use PlanClouds with CoastalFog at (0, 0, 200) cm. Read LiquidOpticalRangeMetres. Multiply by 100 to get centimetres. Call PlanCloudPath on the same forecast from that point to (range in cm, 0, 200). Require bValid and bSurfaceFog. Check the direct transmission. Do not create or edit an actor.
+
+Expect about 336.36 m and 0.05. The [column model](Optics.md) excludes texture relief, other artistic decks and opaque occluders. With MarineLayer and default liquid settings, test a vertical line from zero to 80,000 cm. Expect an optical depth of about 13.94. Reject a failed call even if the numbers in its default struct look plausible.
 
 ## Try an editor preview
 

@@ -60,6 +60,85 @@ void SunAndClock()
     }
 }
 
+void Optics()
+{
+    Settings s;
+    s.sky = Preset::MarineLayer;
+    const Frame f = At(s,0);
+    const auto& column = f.liquid;
+    assert(Near(f.deck.baseKm,0.193) && Near(f.deck.depthKm,0.377));
+    // Cloud 8 of Lu et al. (2007), using the reported 85.5 g/m^2 and 9.2 um.
+    // This is a derived reference optical depth, not a measured transmission.
+    const double tau = 13.940217391304348;
+    assert(Near(column.OpticalDepth(-50,1000,1050),tau));
+    assert(Near(column.OpticalDepth(1000,-50,2100),2*tau));
+    assert(Near(column.SunTransmission(0,0.5),std::exp(-2*tau)));
+    assert(column.SunTransmission(800,1)==1 && column.SunTransmission(800,0)==0);
+    assert(column.At(193).waterGramsM3==0 && column.At(570).waterGramsM3==0);
+    assert(column.At(527).waterGramsM3>column.At(250).waterGramsM3);
+    assert(column.At(192).OpticalRangeMetres()==0);
+    // Test independent quadrature, including the deck boundaries.
+    for (auto [path, radius] : std::array<std::array<double,2>,4>{{
+        {16.2,5.8}, {85.5,9.2}, {72.4,10.6}, {0,8}}})
+    {
+        s.liquid.pathGramsM2 = path;
+        s.liquid.radiusMicrons = radius;
+        auto layer = At(s,0).liquid;
+        double grams = 0, sum = 0;
+        for (int i=0; i<10000; ++i)
+        {
+            const auto point = layer.At(layer.base+(i+0.5)*layer.depth/10000.);
+            grams += point.waterGramsM3 * layer.depth/10000.;
+            sum += point.extinctionPerM * layer.depth/10000.;
+        }
+        assert(Near(grams,path));
+        assert(Near(sum,1.5*path/radius));
+    }
+
+    s.sky = Preset::CoastalFog;
+    const auto fog = At(s,0).liquid;
+    const auto point = fog.At(2);
+    // C-FOG event C3. Compute via SI rather than duplicating the implementation.
+    const double beta = 3*2*0.000038/(4*1000*6.4e-6);
+    const double range = -std::log(0.05)/beta;
+    assert(Near(point.extinctionPerM,beta) && Near(point.OpticalRangeMetres(),range));
+    assert(Near(std::exp(-fog.OpticalDepth(2,2,range)),0.05));
+    assert(Near(fog.OpticalDepth(2,2+1.e-10,10),10*beta));
+    assert(Near(fog.OpticalDepth(0,120,120),beta*72));
+    assert(fog.At(120).waterGramsM3==0 && fog.OpticalDepth(2,2,0)==0);
+    assert(fog.At(2).waterGramsM3==fog.At(-1).waterGramsM3);
+
+    s = Settings{};
+    s.sky = Preset::MarineLayer;
+    s.liquid.surfaceFog = true;
+    s.liquid.fogDepthMetres = 380;
+    auto both = At(s,0).liquid;
+    assert(Near(both.OpticalDepth(0,900,900),tau+beta*380*.6));
+    assert(Near(both.OpticalDepth(0,260,260)+both.OpticalDepth(260,900,640),
+                both.OpticalDepth(900,0,900)));
+    assert(both.At(220).extinctionPerM>column.At(220).extinctionPerM);
+    s.liquid.radiusMicrons *= 2;
+    assert(Near(At(s,0).liquid.extinction*2,both.extinction));
+    assert(Near(At(s,0).liquid.meanGramsM3,both.meanGramsM3));
+    for (auto field : {&LiquidSettings::baseMetres,&LiquidSettings::depthMetres,&LiquidSettings::pathGramsM2,
+        &LiquidSettings::radiusMicrons,&LiquidSettings::relief,&LiquidSettings::fogGramsM3,
+        &LiquidSettings::fogRadiusMicrons,&LiquidSettings::fogDepthMetres})
+    {
+        auto invalid = s;
+        invalid.liquid.*field = std::numeric_limits<double>::quiet_NaN();
+        assert(!Valid(invalid));
+        invalid.liquid.*field = -1;
+        assert(!Valid(invalid));
+        invalid.liquid.*field = std::numeric_limits<double>::infinity();
+        assert(!Valid(invalid));
+    }
+    s.liquid.pathGramsM2 = 550;
+    s.liquid.depthMetres = 100;
+    assert(!Valid(s));
+    const auto dry = At(Settings{},0);
+    assert(dry.liquid.OpticalDepth(-5,6000,10000)==0);
+}
+
 void Front()
 {
     Settings s;
@@ -106,6 +185,7 @@ void ProfilesAndInvalidInputs()
             assert(f.flash == 0 && f.peak >= 0 && f.RainAt(0,0) <= f.peak);
         }
     }
+    s.sky = Preset::StormFront;
     s.lightning = true;
     assert(At(s,963).flash > 0.9);
     Frame held = At(s,957);
@@ -132,7 +212,8 @@ int main()
 {
     NoiseBasis();
     SunAndClock();
+    Optics();
     Front();
     ProfilesAndInvalidInputs();
-    std::cout << "Passed periodic texture, forecast, solar clock, local rain, replay and invalid input tests.\n";
+    std::cout << "Passed liquid optics, periodic texture, forecast, solar clock, local rain, replay and invalid input tests.\n";
 }

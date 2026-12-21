@@ -25,6 +25,42 @@ AOpenCloudSky* SpawnTestSky()
 }
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsOpticsTest,"OpenClouds.Runtime.Optics",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOpenCloudsOpticsTest::RunTest(const FString& Parameters)
+{
+    auto* Sky = SpawnTestSky();
+    if (!TestNotNull(TEXT("Atmospheric rig"),Sky)) return false;
+    ON_SCOPE_EXIT { Sky->Destroy(); };
+    const FVector Sea = Sky->GetActorLocation(), High = Sea+FVector(0,0,80000);
+    FOpenCloudsForecast Input;
+    Input.Preset = EOpenCloudsPreset::MarineLayer;
+    TestTrue(TEXT("Apply MASE reference"),Sky->SetForecast(Input,60));
+    const auto Through = Sky->SampleLiquidPath(Sea,High);
+    TestTrue(TEXT("Through layer"),Through.bValid && Through.bMarineLayer && !Through.bSurfaceFog);
+    TestTrue(TEXT("Aircraft over 800 m segment"),FMath::IsNearlyEqual(Through.DistanceMetres,800.));
+    TestTrue(TEXT("Optical thickness"),FMath::IsNearlyEqual(Through.OpticalDepth,13.940217391304348,1.e-7));
+    TestEqual(TEXT("Direction independent"),Sky->SampleLiquidPath(High,Sea).OpticalDepth,Through.OpticalDepth);
+    const auto Above = Sky->SampleWeather(High);
+    TestEqual(TEXT("Clear above"),Above.LiquidGramsPerCubicMetre,0.);
+    TestEqual(TEXT("Sun beam"),Above.LiquidSunTransmission,1.);
+    TestTrue(TEXT("Observer inside"),Sky->SampleWeather(Sea+FVector(0,0,32000)).LiquidExtinctionPerMetre>0);
+    Input.Liquid.bSurfaceFog = true;
+    TestTrue(TEXT("Combined forecast"),Sky->SetForecast(Input,70));
+    const auto Low = Sea+FVector(0,0,200);
+    const auto Fog = Sky->SampleWeather(Low);
+    TestTrue(TEXT("Fog visibility"),Fog.LiquidOpticalRangeMetres>336 && Fog.LiquidOpticalRangeMetres<337);
+    const auto Path = Sky->SampleLiquidPath(Low,Low+FVector(Fog.LiquidOpticalRangeMetres*100,0,0));
+    TestTrue(TEXT("Direct attenuation"),Path.bSurfaceFog && FMath::IsNearlyEqual(Path.DirectTransmission,0.05,1.e-8));
+    TestEqual(TEXT("Zero length is clear"),Sky->SampleLiquidPath(Low,Low).DirectTransmission,1.);
+    TestEqual(TEXT("Read-only"),Sky->WeatherSeconds,70.);
+    Input.Liquid.FogRadiusMicrons=0;
+    TestFalse(TEXT("Invalid radius"),Sky->SetForecast(Input));
+    TestFalse(TEXT("Bad optical query"),AOpenCloudSky::EvaluateLiquidPath(Input,Sea,Sea,High).bValid);
+    TestEqual(TEXT("Failed update preserves time"),Sky->WeatherSeconds,70.);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsWeatherTest,"OpenClouds.Runtime.Weather",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FOpenCloudsWeatherTest::RunTest(const FString& Parameters)
@@ -45,6 +81,8 @@ bool FOpenCloudsWeatherTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Base and top"),State.CloudTopKm>State.CloudBaseKm);
         TestTrue(TEXT("Sun direction is normalised"),State.SunDirection.IsNormalized());
     }
+    Test.Preset = EOpenCloudsPreset::StormFront;
+    TestTrue(TEXT("Load the storm"),Sky->SetForecast(Test,990));
     TestEqual(TEXT("Core rate"),Sky->SampleWeather(Origin).RainMmPerHour,36.);
     TestEqual(TEXT("Indoor rate"),Sky->SampleWeather(Origin,0).RainMmPerHour,0.);
     TestEqual(TEXT("Beyond the shower"),Sky->SampleWeather(Origin+FVector(0,600000,0)).RainMmPerHour,0.);

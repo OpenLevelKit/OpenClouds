@@ -81,6 +81,12 @@ FCloudReport UOpenCloudsToolset::PlanClouds(const FOpenCloudsForecast& Forecast,
     return Result;
 }
 
+FOpenCloudsPath UOpenCloudsToolset::PlanCloudPath(const FOpenCloudsForecast& Forecast,
+                                                  FVector StartCm, FVector EndCm)
+{
+    return AOpenCloudSky::EvaluateLiquidPath(Forecast,FVector::ZeroVector,StartCm,EndCm);
+}
+
 FCloudReport UOpenCloudsToolset::SampleClouds(const FString& Id, double Seconds, FVector Position, double Exposure)
 {
     auto* Sky = FindSky(Id);

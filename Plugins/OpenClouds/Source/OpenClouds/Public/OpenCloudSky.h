@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "OpenCloudsForecast.h"
+#include "OpenCloudOpticalTypes.h"
 #include "OpenCloudSky.generated.h"
 
 class UDirectionalLightComponent;
@@ -18,7 +19,7 @@ UENUM(BlueprintType)
 enum class EOpenCloudsPreset : uint8
 {
     Clear, Cirrus, Cirrocumulus, Cirrostratus, Altocumulus, Altostratus,
-    Nimbostratus, Stratocumulus, Stratus, Cumulus, Cumulonimbus, StormFront
+    Nimbostratus, Stratocumulus, Stratus, Cumulus, Cumulonimbus, StormFront, MarineLayer, CoastalFog
 };
 
 UENUM(BlueprintType)
@@ -75,6 +76,9 @@ struct OPENCLOUDS_API FOpenCloudsForecast
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain")
     bool bLightning = false;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Optics")
+    FOpenCloudsLiquid Liquid;
+
     OpenClouds::Settings Settings() const;
 };
 
@@ -96,6 +100,13 @@ struct OPENCLOUDS_API FOpenCloudsSample
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double RainMmPerHour = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") FVector CellCentreCm = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Lightning = 0;
+    /** Local properties of the reference marine and fog layers, without texture detail. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidGramsPerCubicMetre = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidExtinctionPerMetre = 0;
+    /** Range at 5% direct transmission in homogeneous liquid. Zero denotes no finite limit. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidOpticalRangeMetres = 0;
+    /** Direct beam through liquid towards the sun. Zero when below the horizon. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidSunTransmission = 0;
 };
 
 /** One weather origin with its own atmosphere and light rig. Place at sea level. */
@@ -113,6 +124,12 @@ public:
 #endif
     static bool EvaluateWeather(const FOpenCloudsForecast& Input, double Seconds, FVector OriginCm,
                                 FVector PositionCm, double Exposure, FOpenCloudsSample& Sample);
+
+    static FOpenCloudsPath EvaluateLiquidPath(const FOpenCloudsForecast& Input, FVector OriginCm,
+                                              FVector StartCm, FVector EndCm);
+    /** Segment in world cm through the reference column. A pure query, independent of the camera. */
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    FOpenCloudsPath SampleLiquidPath(FVector StartCm, FVector EndCm) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds")
     FOpenCloudsForecast Forecast;

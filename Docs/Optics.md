@@ -1,0 +1,60 @@
+# From a droplet to a sight line
+
+Use **MarineLayer** for a stratocumulus deck with a measured water path. Choose **CoastalFog** for surface fog under a clear sky, or enable **Liquid → Surface Fog** with any weather preset. Distances are relative to the sky actor. Positive Z points up. A landscape above the fog top stays clear.
+
+## What the numbers mean
+
+A liquid droplet intercepts and scatters visible light. A beam loses direct energy even when the light that scattered out of it illuminates another part of the cloud. That is why the horizon can disappear while the inside of a cloud looks bright.
+
+For water droplets large compared with visible wavelengths, use an extinction efficiency near two and a water density of 1,000 kg/m³. The ratio of the third to second moments of the radius distribution gives the effective radius. Dividing extinction cross section by mass gives the following approximation.
+
+```text
+extinction [1/m]  = 1.5 × liquid water content [g/m³] / effective radius [µm]
+optical depth     = integral of extinction along the ray [m]
+direct fraction   = exp(−optical depth)
+optical range [m] = ln(20) / extinction [1/m]    in a homogeneous layer
+```
+
+See [NASA CERES, section 4.3](https://ceres.larc.nasa.gov/documents/ATBD/pdf/r2_2/ceres-atbd2.2-s4.3.pdf), the [Cloudnet optical depth retrieval](https://actris-cloudnet.github.io/cloudnetpy/_modules/products/cod.html) and the [UK Met Office definition of optical range](https://weather.metoffice.gov.uk/guides/observations/how-we-measure-visibility). Optical range uses 5% direct transmission. It is distinct from whether a player can pick out a particular object against its surroundings.
+
+## Two field references
+
+**A marine flight.** Cloud 8 in [Lu et al. (2007), MASE, Table 1](https://doi.org/10.1029/2006JD007985) gives a base of 193 m and a top of 570 m. Use the cloud-only retrievals, 85.5 g/m² total path and 9.2 µm effective radius. In a plane-parallel approximation, the 377 m layer has a column mean of 0.227 g/m³ and vertical optical depth 13.94. The paper reports separate in-cloud samples and integrated paths. Integrating the path avoids treating the sampled in-cloud mean as uniform over the whole thickness.
+
+The [reference column](../Plugins/OpenClouds/Source/OpenClouds/Public/OpenCloudsOptics.h) grows linearly with normalized height to 97% of the depth, then fades smoothly across a thin cap. Both portions together integrate to exactly the supplied liquid path. This approximates the [adiabatic layer model](https://faculty.washington.edu/robwood2/wordpress/wp-content/uploads/2014/06/optical_depth_relations.pdf). The shape of the inversion and the width of the cap are modelling choices. Increasing depth at fixed water path spreads the same mass over a thicker layer. Doubling radius halves optical depth at fixed path.
+
+**A fog bank.** [Wang et al. (2021), C-FOG event C3, Table 1](https://doi.org/10.1007/s10546-021-00675-5) report 0.038 g/m³ and 6.4 µm. This gives 0.00890625 per metre and an estimated 336.36 m optical range. Those outputs are calculated from event means. Real fog varies over space and time. We choose a 120 m top for the sample. Liquid stays uniform up to 20% of that height and below the origin. A cubic curve fades it to zero at the top. The two liquid layers add extinction where they overlap.
+
+## Query a path
+
+`SampleWeather` and `SampleAt` report local liquid content, extinction, optical range and the direct beam fraction towards the sun. Zero optical range is the sentinel for no finite liquid limit. The solar factor becomes zero below the horizon. For ground fog the result at 2 m is independent of the view height of the player.
+
+Call `SampleLiquidPath` on an Open Cloud Sky with two world positions in centimetres. Check `bValid`. A zero-length valid path transmits 100%. For a forecast without an actor, use the [PlanCloudPath editor tool](Automation.md) with endpoints relative to the proposed sky. These read-only calls work without GPU readback.
+
+The queries integrate the **reference column** for the marine layer and surface fog. They exclude texture relief, artistic clouds including the storm preset, absorption by other gases, rain, solid objects and the player's exposure settings. A result of one can still mean a mountain blocks the view. Check `bMarineLayer` and `bSurfaceFog`. The result is useful for consistent gameplay cues such as fading distant markers. Use an engine trace too when geometry matters. This approximation is for entertainment.
+
+## Check against other clouds
+
+We compared the compiled C++ model with seven days of [ACTRIS Cloudnet](https://cloudnet.fmi.fi/) retrievals from Cabauw, Netherlands, 1–7 June 2024 UTC. The [manifest](../Tests/cabauw.tsv) credits the individual daily liquid water content and droplet effective radius products by persistent identifier and pins their checksums. Data products are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The measurements remain at the data provider. This repository contains our comparison code and derived summaries. See [CloudnetPy](https://doi.org/10.21105/joss.02123) for the retrieval methods.
+
+The [comparison script](../Tools/check_profiles.py) pairs time and height arrays and requires at least five consecutive reliable bins in a single liquid layer. It uses only profiles with matching reliable radii, regular spacing, physical values and inputs in the plugin range. The reference sums extinction over each height bin using that bin's water content and effective radius. Both simulations receive the retrieved total water path. One holds radius at 9.2 µm across all profiles. The other uses the arithmetic mean of the valid radii in each profile.
+
+| Across 1,646 profiles and 21,888 bins | 10th percentile | Median | 90th percentile |
+| --- | ---: | ---: | ---: |
+| Reference optical depth | 1.073 | 7.699 | 26.784 |
+| Absolute relative error at fixed radius | 18.054% | 31.416% | 44.147% |
+| Absolute relative error with mean radius | 0.662% | 2.713% | 5.466% |
+| Maximum vertical gap in cumulative optical depth, normalized to each column total | 3.575 points | 5.058 points | 7.981 points |
+
+The vertical gap compares the fraction of optical thickness below each bin boundary. An earlier cap beginning at 86% of the layer gave a 13.44 percentage point median maximum gap. We used these profiles to tune the cap. The reference products already use retrieval assumptions, including a scaled adiabatic water profile. These numbers test how a simplified column represents those retrievals. They cannot establish pixel accuracy, visual realism, weather prediction skill or performance in mixed-phase storms. A local radius helps when the game has site data. The default is specific to the marine example.
+
+To reproduce the comparison, use Python 3.10+ with NumPy and h5py, the Windows C++ tools and curl. Choose a new private folder outside the source tree. The download is optional and verifies all 14 public files. Omit `--download` to reuse verified inputs offline.
+
+```powershell
+. ./Tools/compiler.ps1
+Build-CloudsUtility Tests/columns.cpp columns
+$folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
+python Tools/check_profiles.py $folder.FullName --download
+```
+
+For offline regressions, run `./Tools/test.ps1`. This checks the mass integral, independent numerical quadrature, range threshold, overlapping layers, horizontal and oblique rays, solar transmission and invalid settings. Use `./Tools/test_engine.ps1` and `./Tools/test_mcp.ps1` for world coordinates, editor calls and the transient preview.

@@ -35,6 +35,11 @@ public:
     UFUNCTION(BlueprintCallable, meta=(AICallable, AIAccessMode="Read"), Category="OpenClouds")
     static FCloudReport PlanClouds(const FOpenCloudsForecast& Forecast, double Seconds, FVector Offset, double Exposure=1);
 
+    /** Direct light transmission through marine and fog layers. Endpoints in cm relative to origin.
+     *  Excludes artistic clouds, texture relief and geometry. Check bValid. Leaves the level unchanged. */
+    UFUNCTION(BlueprintCallable, meta=(AICallable, AIAccessMode="Read"), Category="OpenClouds")
+    static FOpenCloudsPath PlanCloudPath(const FOpenCloudsForecast& Forecast, FVector StartCm, FVector EndCm);
+
     /** Inspect a sky at an arbitrary time and world position in cm, without moving its clock. */
     UFUNCTION(BlueprintCallable, meta=(AICallable, AIAccessMode="Read"), Category="OpenClouds")
     static FCloudReport SampleClouds(const FString& Id, double Seconds, FVector Position, double Exposure=1);

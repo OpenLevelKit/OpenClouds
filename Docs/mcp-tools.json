@@ -13,6 +13,11 @@
       "description": "Read a proposed forecast at an offset in centimetres, without creating an actor."
     },
     {
+      "name": "PlanCloudPath",
+      "access": "Read",
+      "description": "Read direct transmission between offsets in centimetres through the marine layer and fog. Check bValid."
+    },
+    {
       "name": "SampleClouds",
       "access": "Read",
       "description": "Read an existing sky by Id at any time and world position in centimetres without seeking."

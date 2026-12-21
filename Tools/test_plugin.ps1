@@ -29,7 +29,8 @@ Invoke-CloudLabVerification {
     $Package="$HostRoot/Package"
     foreach ($File in 'OpenClouds.uplugin','Binaries/Win64/UnrealEditor-OpenClouds.dll',
              'Binaries/Win64/UnrealEditor-OpenCloudsEditor.dll',
-             'Source/OpenClouds/Public/OpenCloudSky.h','Source/OpenClouds/Public/OpenCloudsForecast.h') {
+             'Source/OpenClouds/Public/OpenCloudSky.h','Source/OpenClouds/Public/OpenCloudsForecast.h',
+             'Source/OpenClouds/Public/OpenCloudsOptics.h','Source/OpenClouds/Public/OpenCloudOpticalTypes.h') {
         if (!(Test-Path -LiteralPath "$Package/$File" -PathType Leaf)) { throw "Missing $File" }
     }
     $Assets=Get-ChildItem -LiteralPath "$InputRoot/Content" -Recurse -Filter *.uasset -File

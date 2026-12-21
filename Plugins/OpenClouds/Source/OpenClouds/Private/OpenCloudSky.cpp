@@ -49,6 +49,7 @@ OpenClouds::Settings FOpenCloudsForecast::Settings() const
     S.radiusKm = CellRadiusKm;
     S.duration = StormSeconds;
     S.lightning = bLightning;
+    S.liquid = Liquid.Settings();
     return S;
 }
 
@@ -219,7 +220,38 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
     Sample.RainMmPerHour = F.RainBelow(P.X,P.Y,P.Z,Exposure);
     Sample.CellCentreCm = OriginCm+FVector(F.cellX,F.cellY,0)*1.e5;
     Sample.Lightning = F.flash;
+    const auto Liquid = F.liquid.At(P.Z*1000);
+    Sample.LiquidGramsPerCubicMetre = Liquid.waterGramsM3;
+    Sample.LiquidExtinctionPerMetre = Liquid.extinctionPerM;
+    Sample.LiquidOpticalRangeMetres = Liquid.OpticalRangeMetres();
+    Sample.LiquidSunTransmission = F.liquid.SunTransmission(P.Z*1000,F.sun.z);
     return true;
+}
+
+FOpenCloudsPath AOpenCloudSky::EvaluateLiquidPath(const FOpenCloudsForecast& Input, FVector OriginCm,
+                                                   FVector StartCm, FVector EndCm)
+{
+    OpenClouds::Frame F;
+    if (OriginCm.ContainsNaN() || StartCm.ContainsNaN() || EndCm.ContainsNaN() ||
+        !OpenClouds::Evaluate(Input.Settings(),0,F)) return {};
+    const double Distance = FVector::Distance(StartCm,EndCm)*0.01;
+    const double Z0 = (StartCm.Z-OriginCm.Z)*0.01, Z1 = (EndCm.Z-OriginCm.Z)*0.01;
+    if (!FMath::IsFinite(Distance) || !FMath::IsFinite(Z0) || !FMath::IsFinite(Z1)) return {};
+    const double Tau = F.liquid.OpticalDepth(Z0,Z1,Distance);
+    if (!FMath::IsFinite(Tau)) return {};
+    FOpenCloudsPath Result;
+    Result.bValid = true;
+    Result.bMarineLayer = F.liquid.extinction>0;
+    Result.bSurfaceFog = F.liquid.fogExtinction>0;
+    Result.DistanceMetres = Distance;
+    Result.OpticalDepth = Tau;
+    Result.DirectTransmission = std::exp(-Tau);
+    return Result;
+}
+
+FOpenCloudsPath AOpenCloudSky::SampleLiquidPath(FVector StartCm, FVector EndCm) const
+{
+    return EvaluateLiquidPath(Forecast,GetActorLocation(),StartCm,EndCm);
 }
 
 FOpenCloudsSample AOpenCloudSky::SampleWeather(FVector WorldPositionCm, double Exposure) const

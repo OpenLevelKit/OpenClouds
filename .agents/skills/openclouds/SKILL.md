@@ -13,6 +13,8 @@ Discover `OpenCloudsEditor.OpenCloudsToolset` through Unreal's local MCP server 
 
 A default StormFront runs for 1,800 weather seconds. Check a dry origin at 200, a 36 mm/h peak at 990 and clearing at 1,780. At peak check full shelter, the air above the base and a point 700,000 cm from the centre. Use the actual simulated interval to compute water. A steady minute at peak produces 60 litres over 100 m².
 
+Use PlanCloudPath for geometric segments through the [reference column](../../../Docs/Optics.md). StartCm and EndCm are relative to the proposed origin. Check bValid and which layers are active. A CoastalFog horizontal path of 33,636 cm at height 200 cm should pass about 5% of direct light. This estimate excludes solids, decorative density noise, rain, ice and artistic decks. Report local optical range in metres. Zero indicates no finite liquid limit.
+
 ## Preview and edit
 
 Use a blank editor level for a transient PreviewClouds session, outside Play. DiscardClouds requires the matching preview Id. Before editing a placed actor confirm the user's target and intended change. ApplyClouds replaces the whole forecast. Preserve the other settings and report the previous and resulting values. Use Undo to reverse an edit. Saving a map or publishing source requires authorization. Keep editor tools out of the game runtime.
