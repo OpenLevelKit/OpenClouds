@@ -1,5 +1,6 @@
 """Compare the game's gray card response with its own ideal liquid column."""
 from dataclasses import dataclass
+import json
 from math import cos, exp, radians
 from pathlib import Path
 import re
@@ -88,26 +89,50 @@ def compare(data, holdout):
                        current.total/clear.total, sensitivity, current.beam/clear.beam-current.direct)
 
 
-def report(data, holdout):
+def checked(data, holdout):
     results = list(compare(data, holdout))
+    before, after = ([100*abs(row[i]-row[3]) for row in results] for i in (4, 5))
+    beam = [100*abs(row[7]) for row in results]
+    require(max(beam) < 2, "Shadow map diverged from expected direct transmission")
+    require(mean(after) < mean(before) and median(after) < median(before), "No reduction in ground light error")
+    return results, before, after, beam
+
+
+def report(data, holdout):
+    results, before, after, beam = checked(data, holdout)
     print("hour radius depth target baseline current unit-response direct-error")
     for row in results:
         print(" ".join(f"{x:.5f}" for x in row))
-    distributions = []
-    for label, i in (("Original", 4), ("Current", 5)):
-        errors = [100*abs(row[i]-row[3]) for row in results]
-        distributions.append(errors)
+    for label, errors in (("Original", before), ("Current", after)):
         print(f"{label} error over {len(errors)} columns (percentage points), "
               f"median {median(errors):.3f}, mean {mean(errors):.3f}, worst {max(errors):.3f}")
-    beam = [100*abs(row[7]) for row in results]
     print(f"Direct errors (points), median {median(beam):.3f}, worst {max(beam):.3f}")
-    before, after = distributions
-    require(max(beam) < 2, "Shadow map diverged from expected direct transmission")
-    require(mean(after) < mean(before) and median(after) < median(before), "No reduction in ground light error")
+
+
+def chart(log):
+    """Only the synthetic holdout. Never copy log text or field records."""
+    check_renderer(log, "Volume")
+    require(all(s in log for s in ("-CloudMeter", "-CloudSweep", "-CloudHoldout", "-d3d12 -sm6",
+                                   "CloudLab lighting earth quality 1")), "Use the Balanced native holdout")
+    data = read(log, True)
+    results, *_ = checked(data, True)
+    rows = []
+    for hour, radius, tau, model, previous, total, *_ in results:
+        # All bars share a clear TOTAL denominator, including the direct part.
+        direct = data[hour, radius, tau, 0].beam / data[hour, 9.2, 0, 0].total
+        require(0 <= direct <= total <= 1 and 0 <= previous <= 1, "Review out-of-range card readings")
+        rows.append(dict(elevation=int(90-15*(hour-12)), radius=radius, tau=tau,
+                         model=round(100*model, 2), previous=round(100*previous, 2),
+                         total=round(100*total, 2), direct=round(100*direct, 4)))
+    return rows
 
 
 if __name__ == "__main__":
     log = (Path(sys.argv[1]) / "editor.log").read_text(encoding="utf-8", errors="replace")
+    if "--chart" in sys.argv[2:]:
+        require(sys.argv[2:] == ["Volume", "--holdout", "--chart"], "Expected Volume --holdout --chart")
+        print(json.dumps(chart(log), allow_nan=False, separators=(",", ":")))
+        sys.exit(0)
     check_renderer(log, sys.argv[2])
     if "--columns" in sys.argv[3:]:
         lines = (Path(sys.argv[1]) / "columns.txt").read_text(encoding="ascii").splitlines()

@@ -10,7 +10,7 @@
 
 [Scrub a native climb](https://openlevelkit.dev/plugins/openclouds/#flight) or fly the WebGPU loop. Read the altitude, liquid water content and reference optical range. The cloud starts at 193 m and reaches 570 m before texture relief. Hold an altitude in the middle and look along the wing. Then switch to the runway and compare the near paint with the lights in the distance.
 
-The [liquid model](Docs/Optics.md) takes water mass and droplet size as inputs. We checked it against 7,100 single-layer profiles from Cabauw and Lindenberg, then tested direct transmission on seven targets in Unreal. [Scattering and ground light](Docs/Scattering.md) explains the angular fit and why the ground brightness estimate is less reliable than a simple beam test.
+The [liquid model](Docs/Optics.md) takes water mass and droplet size as inputs. We checked it against 7,100 single-layer profiles from Cabauw and Lindenberg, then tested direct transmission on seven targets in Unreal. [Change the sun angle and droplet radius](https://openlevelkit.dev/plugins/openclouds/#ground-light) to inspect the native renderer’s response on a gray card. [Scattering and ground light](Docs/Scattering.md) explains the angular fit and why the ground brightness estimate is less reliable than a simple beam test.
 
 ## One storm, two views
 

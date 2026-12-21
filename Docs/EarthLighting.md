@@ -122,6 +122,14 @@ We froze the adjustment before running the second grid. The table gives absolute
 
 The worst direct error on the second grid was 0.46 percentage points. The comparison is for a level, continuous cloud under the default atmosphere. Textured clouds, different ambient captures and different exposure or quality settings need their own review.
 
+[Inspect the 54 held-out skies](https://openlevelkit.dev/plugins/openclouds/#ground-light). For example, set the sun to 45°, effective radius to 12 µm and vertical optical depth to 10. A water path of 80 g/m² makes the shadows very faint. In this scene the direct reading accounts for less than 0.01% of the clear total. The adjusted sky still delivers about 49% of the clear total, compared with about 20% before the adjustment. Lowering the sun to 15° shows a case where the original total is closer to the ideal column.
+
+Run this in PowerShell 7 on the private capture folder from the second command above. It checks the complete synthetic grid and writes one JSON array to standard output. Every field is a number. `elevation` is degrees, `radius` is µm and `tau` is vertical optical depth. Multiply the latter two by 2/3 to recover the liquid water path in g/m². `model` is the ideal column's percentage of incident light. `previous`, `total` and `direct` are measured percentages of the **clear total** at the same solar elevation. This denominator keeps the direct component on the same scale as the other bars. The direct error reported above uses the clear direct beam instead.
+
+```powershell
+python Tools/check_irradiance.py $holdoutFolder Volume --holdout --chart
+```
+
 These comparisons test implementation consistency. A photopic lux estimate from an RGB card is a different quantity from the broadband watts per square metre in the [ground radiation comparison](Scattering.md).
 
 ## What the ground station saw

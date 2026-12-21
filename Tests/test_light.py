@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_light import validate, verify_lumen, verify_night, ELEVATIONS
 from render_columns import day_sensitivity, field_results
-from check_irradiance import columns, compare, grid, read
+from check_irradiance import chart, columns, compare, grid, read
 
 
 def card():
@@ -109,6 +109,31 @@ class LightTests(unittest.TestCase):
                          (1, 2, .25, -.25, .75))
         with self.assertRaises(ValueError):
             day_sensitivity([1, 1], [0, 0], [1, 1], [0, 1])
+
+    def test_holdout_chart(self):
+        header = ("CloudLab renderer volume -CloudMeter -CloudSweep -CloudHoldout -d3d12 -sm6\n"
+                  "CloudLab lighting earth quality 1\nIgnored log text\n")
+        rows = list(sweep(True))
+        for i, row in enumerate(rows):
+            parts = row.split()
+            if parts[3] != "0":
+                # The current total equals the ideal column. The original stays too bright.
+                if parts[4] == "0":
+                    parts[6] = str(float(parts[7])*1000)
+                rows[i] = " ".join(parts)
+        log = header + "\n".join(rows)
+        series = chart(log)
+        self.assertEqual(len(series), 54)
+        direct = exp(-.6/cos(radians(15)))
+        self.assertEqual(series[0], dict(elevation=75, radius=4.5, tau=.6, previous=100,
+                                         total=round(100*direct, 2), model=round(100*direct, 2),
+                                         direct=round(90*direct, 4)))
+        self.assertEqual(series[-1]["elevation"], 15)
+        for invalid in (log.replace("earth", "default"), log.replace("-CloudHoldout", ""),
+                        log+"\nError: bad render", header+"\n".join(rows[:-1]),
+                        header+"\n".join(sweep(True)), header+"\n".join(sweep(False))):
+            with self.assertRaises(ValueError):
+                chart(invalid)
 
     def test_sweep(self):
         for holdout, size in ((False, 24), (True, 54)):
