@@ -21,7 +21,7 @@ foreach ($mode in 'Balanced','Projection','Economy','High') {
 }
 ```
 
-The fixed camera suite checks 22 frames per mode at 1920 × 1080. [The comparator](../Tools/check_capture.py) checks the ordered state log, renderer, exposure and image changes between matched times or treatments. The Windows mobile preview uses D3D11 with ES3.1 feature level. Use the [WebGPU tests](Web.md) for the compiled game. A passing difference test alone says little about artistic quality.
+The fixed camera suite checks 22 frames per mode at 1920 × 1080. Resolutions here refer to output. Unless a test fixes the screen percentage, Unreal can render internally at a lower resolution and reconstruct the result. One native run used 1400 × 788 internally for a 1920 × 1080 output. [The comparator](../Tools/check_capture.py) checks the ordered state log, renderer, exposure and image changes between matched times or treatments. The Windows mobile preview uses D3D11 with ES3.1 feature level. Use the [WebGPU tests](Web.md) for the compiled game. A passing difference test alone says little about artistic quality.
 
 ## Inspect a cloud crossing
 
@@ -108,6 +108,36 @@ We measured the same three cameras in three separate passes per profile, rotatin
 
 Near cost about 0.40 to 0.88 ms more GPU time across these three views. Use differences **within** each set of runs. Even the same camera can give different timings in separate sessions. Editor overhead, queueing and the GPU clock can change while profiling.
 
+### Remove bands at the cloud edge
+
+A thin bright top can lie between two samples. Near the wing, even a small camera motion can make the samples skip the entire top. The [projected renderer](../Tools/Shading/LiquidPath.hlsl) now keeps each end of the interval, estimates the change in normalized height and integrates the [liquid profile](../Tools/Shading/Marine.hlsl) between them. It spends shorter steps at the inversion and uses a distance grid tied to the eye near grazing angles. Opaque depth can shorten the last interval without moving the earlier samples.
+
+| Earlier midpoint samples | Integrated intervals |
+| --- | --- |
+| ![Parallel bands across the wing at the cloud edge](Views/PortableBefore.webp) | ![The same cloud crossing with the new sampling](Views/PortableAfter.webp) |
+
+These images show the last frame of a stationary hold 33.5 weather seconds into the flight at Balanced quality on the desktop projection. [See the view from above](Views/PortableTop.webp). The browser runs the projected material with its own hardware and graphics settings.
+
+The shader treats the sum of optical depths from the Sun and the eye as linear in optical distance within a step. For endpoint depths A and B and d = |B − A|, the interval average of the exponential is exp(−min(A, B)) × (1 − exp(−d)) / d. The small-d limit uses 1 − d/2 for the ratio. Two nearby height samples approximate how a crest shadows its neighbour. The projected illumination is an approximation. The flat calibration deck uses the closed-form optical depth.
+
+- **Economy** allows 10 intervals, **Balanced** 18 and **High** 30. Carrying one endpoint adds one profile lookup for the ray. Opaque depth and low transmission can end the loop early.
+- Each desktop test used the same 640 × 760 region, warm-up and 16 frames per pose as the native grain test. We compared each ordinary render to a separate 144-interval render **of the same shader**. Each entry below is the mean over poses of the mean per-frame RMS luma difference. Smaller means closer agreement under refinement. Light and sampling changed together. This test cannot measure agreement with real clouds.
+- The second set uses different route times selected before scoring. Both sets share the same sky, camera route and weather seed.
+
+| Weather seconds | Earlier Balanced | Revised Balanced | Worst pose, earlier → revised |
+| --- | ---: | ---: | ---: |
+| 0, 33.5, 39, 53.5, 159.25 | 7.35 | 3.70 | 16.08 → 8.65 |
+| 18, 30, 37, 157.5, 171 | 7.61 | 4.09 | 12.81 → 7.92 |
+
+Run this pair and use the capture folders printed by each command. For the first set, omit `-Holdout` on both runs and `--holdout` in the comparison.
+
+```powershell
+./Tools/capture.ps1 -Mode Projection -Grain -Holdout
+./Tools/capture.ps1 -Mode Projection -Grain -Holdout -Dense
+python Tools/check_grain.py $ordinaryFolder Projection --holdout --reference $denseFolder
+./Tools/benchmark.ps1 -Flight -Mode Projection -Pairs 3
+```
+
 ## Follow a continuous storm
 
 The [native time-lapse](https://openlevelkit.dev/plugins/openclouds/#storm) uses the tower camera. It looks across the front from 3.06 km up while the gauge stays on the valley floor. To reproduce it, run the following after rebuilding the editor target.
@@ -154,7 +184,7 @@ The tower looks from a different altitude, so compare modes within a column. Edi
 
 ## Flight and fog costs
 
-The [interleaved run](https://github.com/OpenLevelKit/OpenClouds/tree/7db56132b0fd9faf5e40c623802b8191891fae58) used the same desktop editor configuration and the original lighting. It predates the optional Earth setting. After warming materials, run `./Tools/benchmark.ps1 -Liquid -Mode Compare -Pairs 4`. The order of the cameras reverses on each pass and each mode takes each position once per camera.
+The [interleaved run](https://github.com/OpenLevelKit/OpenClouds/tree/7db56132b0fd9faf5e40c623802b8191891fae58) used the same desktop editor configuration and the original lighting. It predates the optional Earth setting and the revised projected sampling above. After warming materials, run `./Tools/benchmark.ps1 -Liquid -Mode Compare -Pairs 4`. The order of the cameras reverses on each pass and each mode takes each position once per camera.
 
 - **Above** is the start of the flight over the marine layer at 850 m. **Inside** is 53.5 weather seconds into the same route at 390.18 m. Both show the wing.
 - **Fog** sees the airstrip at 22 m through uniform surface fog. **Bank** uses the same camera with a moving patch at 750 seconds. The test checks that the camera is in its core.

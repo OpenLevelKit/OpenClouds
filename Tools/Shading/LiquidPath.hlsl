@@ -49,7 +49,7 @@ float3 scatter = 0;
     float leave = min(metres,max(intersection.x,intersection.y));
     float interval = max(0,leave-entry);
     // The narrow cap requires more care than an evenly spaced sky projection.
-    // Quadratic intervals resolve nearby wisps first. Empty sky costs no taps.
+    // Concentrate samples at the camera or the inversion. Skip empty sky.
     if (interval>0)
     {
         float muSun = max(0.12,abs(lightDir.z));
@@ -59,78 +59,101 @@ float3 scatter = 0;
         float3 warm = lerp(illumination,illumination*float3(1.0,0.65,0.41),dusk*Sun.w);
         float3 sunward = warm*(0.61+0.165*glow.x);
         float shadowRate = 0.67/muSun;
-        float netRate = 1-shadowRate*ray.z;
-        // Fixed screen-space stratification breaks up regular bands near
-        // grazing angles without flickering in a paused game.
-        float2 pixel = floor(Parameters.SvPosition.xy);
-        float3 random = frac(pixel.xyx*float3(.1123,.1367,.1571));
-        random += dot(random,random.zyx+21.73);
-        float offset = frac((random.x+random.y)*random.z);
         int count = (int)Mist.z;
-        // Derive the step grid from the cloud, never from the mountain
-        // behind it. Opaque depth only shortens the very last step.
+        // The shell sets the grid. Opaque depth can shorten a ray but
+        // moving an occluder must not redistribute all the samples.
         float farBound = max(intersection.x,intersection.y)-entry;
-        float segment = min(farBound, max(4500,14*Medium.y));
+        float reach = max(4500,14*Medium.y);
+        float segment = min(farBound,reach);
+        float focus = 0.32*Medium.y;
         float coarse = max(0.0, min(start.z-lo,hi-start.z))/Medium.y;
         float interior = smoothstep(0.0,0.25,coarse);
+        // From above the textured shell starts well above the expected
+        // cloud top. Cross the empty cap quickly. Blend back to the
+        // ordinary grid as the camera enters or looks along the layer.
+        float capWeight = r*smoothstep(0.0,0.045,-dz)*smoothstep(0.24,0.50,(start.z-Medium.x)/Medium.y-1);
         float invCount = rcp(float(count));
-        [loop] for (int i=0; i<count; ++i)
+        float advance = 0;
+        // Normalize the advance to 18 intervals at Balanced. A grazing ray
+        // travels farther horizontally for the same loss of altitude.
+        float stride = Medium.y*18*invCount/(lerp(0.12,0.55,smoothstep(0,0.34,abs(dz)))+abs(dz));
+        // Carry the last endpoint. One extra profile lookup for the whole ray
+        // lets each interval follow a sloping cloud boundary continuously.
+        float4 prev = 0; // relative height, mass scale, cumulative mass, depth above
+        float prevT = 0, prevRipple = 0;
+        [loop] for (int i=0; i<=count; ++i)
         {
-            float a = i*invCount;
-            float b = (i+1)*invCount;
-            float front = segment*a*a*lerp(1.0,a,interior);
-            if (front>=interval) break;
-            float back = segment*b*b*lerp(1.0,b,interior);
-            float ds = min(interval,back)-front;
-            float jitter = frac(offset+i*0.381966)-0.5;
-            float t = entry+front+ds*0.5;
+            float u = i*invCount;
+            // At grazing angles the exit can move kilometres between rays.
+            // Pin the near field to the observer with a reciprocal distance
+            // grid so the cloud features stay put as the view turns.
+            float localEdge = focus*u/(1-(1-focus/reach)*u);
+            // Approach the local top with shorter steps. Reserve the late
+            // taps for crossing holes, even if we skim the boundary.
+            float edge = lerp(segment*u*u,localEdge,interior);
+            float adaptive = clamp(advance,segment*u*u*u*u,segment);
+            edge = max(prevT,lerp(edge,adaptive,capWeight));
+            float s = min(interval,edge);
+            float ds = s-prevT;
+            float t = entry+s;
             float3 placeM = start+ray*t;
-            placeM.xy += ray.xy*ds*(jitter*0.24*r);
             float Mip = clamp(log2(max(1.0,max(t*0.00064,ds*0.022))),0,4);
             // @Marine
-            // Hold horizontal structure fixed within this interval. Integrate
-            // the profile at both endpoints so a grazing view cannot alias a
-            // narrow cap into alternating opaque and transparent slices.
-            float dzLayer = ray.z*ds/(Medium.y*thickness*(1+pad));
-            float2 hPair = saturate(hWater/(1+pad)+float2(-0.5,0.5)*dzLayer);
-            float2 atCap = saturate((hPair-cap)/(1-cap));
-            float2 atBase = min(cap,hPair);
-            float2 mass = atBase*atBase/cap+2*(1-cap)*atCap*(1-atCap*atCap*(1-0.5*atCap));
-            float fullTau = Medium.z*Medium.y*thickness*massFactor;
-            float2 over = max(0,fullTau*(1-mass));
-            bool level = abs(dzLayer)<0.0004;
-            float delta = level ? betaWater*ds : abs(over.x-over.y)/max(1.e-7,abs(ray.z));
-            if (delta<1.e-6) continue;
-            float opacity = 1-exp(-delta);
-            // Reuse the vertical integral. Estimate whether a neighbouring
-            // crest blocks sunlight with a short probe along the solar ray.
-            float shade = 0;
-            if (r>0 && Mist.z>10)
+            // Keep a positive step even at the crest. The floor is in
+            // layer depths. The excess height follows the local thickness.
+            advance = s + stride*(0.023+max(0,hWater-1.009)*thickness);
+            float4 first = prev;
+            float ripple = 0.5*(prevRipple+ruffle);
+            prev = float4(hWater,massFactor,accumulated,waterAbove);
+            prevRipple = ruffle;
+            prevT = s;
+            if (i==0) continue;
+            // Piecewise linear normalized height and mean mass multiplier.
+            // Use the same mass primitive at both ends. The small-slope
+            // limit avoids cancellation along an almost horizontal tangent.
+            float dh = abs(hWater-first.x);
+            float density = dh<0.0004 ? ramp : abs(accumulated-first.z)/max(1.e-7,dh);
+            float delta = ds*Medium.z*0.5*(massFactor+first.y)*density;
+            if (delta>=1.e-6)
             {
-                float2 sunUV = placeM.xy/12000.0-Drift.xy+lightDir.xy*0.011;
-                float4 crest = Texture2DSampleLevel(Field,FieldSampler,sunUV,Mip);
-                float lift = 0.46*(crest.r-0.5)+0.57*(crest.g-0.46);
-                float dzSun = 132*abs(lightDir.z)/Medium.y;
-                shade = smoothstep(-0.015,0.21,1+lift*r-flatH-dzSun);
+                float opacity = 1-exp(-delta);
+                t -= 0.5*ds;
+                float shade = 0;
+                if (r>0)
+                {
+                    // Compare two nearby crests along the light direction.
+                    // The local slope matters even when both crests are far
+                    // above the flat reference top. Filter at the probe scale.
+                    float localHeight = (start.z+ray.z*t-Medium.x)/Medium.y;
+                    float2 uv = (start.xy+ray.xy*t)/12000.0-Drift.xy+Wind.xy*(localHeight*Shape.z*0.0045);
+                    float2 sunUV = uv+lightDir.xy*(76.0/12000.0);
+                    float lod = clamp(log2(max(1,t*0.00064)),0,4);
+                    float3 here = Texture2DSampleLevel(Field,FieldSampler,uv,lod).rgb;
+                    float3 crest = Texture2DSampleLevel(Field,FieldSampler,sunUV,lod).rgb;
+                    float3 weight = float3(0.56,0.81,0.58);
+                    float slope = dot(crest-here,weight);
+                    float relief = 1+r*dot(crest-float3(0.5,0.46,0.46),weight)-localHeight;
+                    float dzSun = 76*abs(lightDir.z)/Medium.y;
+                    shade = r*smoothstep(-0.105,0.16,max(slope,relief)-dzSun);
+                }
+                // Integrate the exponent of camera depth plus solar depth.
+                // Factoring out the smaller endpoint handles either slope.
+                float nearTau = shadowRate*first.w;
+                float farTau = delta+shadowRate*waterAbove;
+                float span = abs(farTau-nearTau);
+                float meanLight = span<0.001 ? 1-0.5*span : (1-exp(-span))/max(1.e-7,span);
+                float sunlit = exp(-min(nearTau,farTau))*meanLight*delta/max(1.e-7,opacity);
+                sunlit = saturate(sunlit)*(1-0.89*shade);
+                float flux = lerp(Transport.y,Transport.x,0.5*(first.z+accumulated));
+                float3 fill = warm*(0.22*Transport.z*flux)*(1-0.34*shade);
+                float mid = saturate(0.5*(first.x+hWater)/(1+pad));
+                float3 source = ambient*(0.68+0.52*mid)+fill+sunward*sunlit;
+                source *= max(0.3,1+1.24*ripple);
+                source = lerp(source,haze,1-exp(-0.000028*t));
+                scatter += through*opacity*source;
+                through *= (1-opacity);
             }
-            // Integrate exp(-q) exp(-shadowRate*(over.x-ray.z*q))
-            // over optical position q, including its continuous limit.
-            float sunlit;
-            if (level || delta<0.0002)
-                sunlit = exp(-shadowRate*waterAbove);
-            else if (abs(netRate)<0.0002)
-                sunlit = exp(-shadowRate*over.x)*delta/opacity;
-            else
-                sunlit = (exp(-shadowRate*over.x)-exp(-delta-shadowRate*over.y))/(netRate*opacity);
-            sunlit = saturate(sunlit)*(1-0.89*shade);
-            float flux = lerp(Transport.y,Transport.x,accumulated);
-            float3 fill = warm*(0.22*Transport.z*flux)*(1-0.34*shade);
-            float3 source = ambient*(0.68+0.52*fraction)+fill+sunward*sunlit;
-            source *= max(0.3,1+0.51*ruffle);
-            source = lerp(source,haze,1-exp(-0.000028*t));
-            scatter += through*opacity*source;
-            through *= (1-opacity);
-            if (through < 0.004) break;
+            if (s>=interval || through<0.004) break;
         }
         // Plane-parallel calibration uses the closed-form optical depth even
         // for paths that barely graze the deck, avoiding quadrature drift.
@@ -149,7 +172,8 @@ float3 scatter = 0;
     }
 }
 float fogT = exp(-fogTau);
-float3 air = (1-fogT)*fogSource;
+// Mist.w scales fog radiance only. Attenuation is independent of exposure.
+float3 air = (1-fogT)*fogSource*Mist.w;
 // Camera looking down from above the deck sees the cloud before valley fog.
 float3 rgb = start.z>Medium.x && ray.z<0 ? scatter+through*air : air+fogT*scatter;
 float opacity = 1-through*fogT;
