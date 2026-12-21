@@ -1,0 +1,75 @@
+# Choosing a cloud budget
+
+Match the camera and the weather before comparing renderers. The volume resolves a cloud from the inside and contributes to atmospheric lighting. The projection shades the sky with a 2D field and limits extra integration to the local storm. In the browser the projection is the only path.
+
+| Native volume | Desktop projection |
+| --- | --- |
+| ![Balanced ray-marched cloud and lower layer](Views/Tower.webp) | ![Projected sky with a bounded local storm](Views/Projection.webp) |
+
+The same CloudLab camera at 990 weather seconds sees the mature plume. The projected layer loses parallax, some self-shadowing, interaction with distant ground and the full lower deck when viewed from above. It preserves the cell's path, upper shear, timing and gameplay samples. The [forecast](Weather.md) also drives the rain and light over the river in Pinewater Valley.
+
+## Profile the whole scene
+
+Run these checks on Windows from the repository root after `./Tools/test_engine.ps1`. Install Pillow for the visual checks. Close other GPU workloads. Inspect the controls, layer examples, growing cell, anvil, clearing, backlighting, moon and shelter in each fresh capture folder.
+
+```powershell
+./Tools/capture.ps1 -Mode Volume
+./Tools/capture.ps1 -Mode Projection
+./Tools/capture.ps1 -Mode MobilePreview
+foreach ($mode in 'Balanced','Projection','Economy','High') {
+    ./Tools/benchmark.ps1 -Mode $mode -Pairs 3
+}
+```
+
+The fixed camera suite checks 22 frames per mode at 1920 × 1080. [The comparator](../Tools/check_capture.py) checks the ordered state log, renderer, exposure and image changes between matched times or treatments. The Windows mobile preview uses D3D11 with ES3.1 feature level. Use the [WebGPU tests](Web.md) for the compiled game. A passing difference test alone says little about artistic quality.
+
+## Measured desktop run
+
+Windows, Unreal Engine 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, VSync off, no texture streaming or HUD. Each cell below reports **median GPU time for the whole frame in milliseconds**. The [runner](../Tools/benchmark_clouds.py) requests 720 CSV frames per process, takes the final 480, alternates scene order and reports the median of three run medians. The clock holds cloud positions and lighting while drops continue moving. Sixty processes covered four modes and five scenes.
+
+| Mode | Clear | Cumulus | Exposed rain | Sheltered rain | Tower |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Projection | 0.844 | 0.858 | 0.922 | 0.887 | 0.786 |
+| Economy volume | 0.909 | 1.160 | 1.391 | 1.356 | 0.809 |
+| Balanced volume | 0.911 | 1.255 | 1.744 | 1.755 | 1.788 |
+| High volume | 0.915 | 1.548 | 2.707 | 2.688 | 3.049 |
+
+Frame time includes CPU scheduling. The table pairs the median frame time and the median of each run's p95 frame time, in milliseconds.
+
+| Mode | Cumulus median / p95 | Rain median / p95 | Tower median / p95 |
+| --- | ---: | ---: | ---: |
+| Projection | 1.594 / 1.910 | 1.667 / 2.290 | 1.522 / 2.129 |
+| Economy volume | 1.925 / 2.477 | 1.954 / 2.486 | 2.557 / 3.170 |
+| Balanced volume | 1.854 / 2.396 | 1.993 / 2.674 | 1.902 / 2.580 |
+| High volume | 1.928 / 2.553 | 2.407 / 4.394 | 1.992 / 4.002 |
+
+Start with Balanced for native desktop and measure on your target. Economy reduced storm GPU time here, but the tower's CPU and frame timings varied considerably. High raised tower GPU time to 3.049 ms. The exposed and sheltered measurements differ by only hundredths of a millisecond and can reverse order. They cannot isolate a precise per-drop cost. The tower looks from a different altitude, so compare modes within a column. Editor CSV timers overlap, and timings depend on the device, driver, loaded scene and frame pacing. These data do not predict mobile, console or browser performance.
+
+## What changes with quality
+
+The volume uses one cloud component, a 128³ procedural shape and detail texture, a 1024² weather texture, a conservative test for empty height bands and one approximate multiple-scattering octave. Economy uses cloud shadow maps. Balanced and High use ray-marched volume shadows. High raises view and reflection samples and enables per-sample atmospheric light transmittance. Assigning a fixed reflection cube can avoid continuous sky capture.
+
+The projection reuses the weather texture, estimates the lower cloud front, looks up the field towards the light for relief and integrates the local tower in at most 15 steps. Browser packaging excludes the 3D texture and all three desktop materials. The rain field uses a single mesh with a bounded number of quads. The vertex shader moves and recycles streaks. No actor or collision query is created per drop.
+
+| Quality | Maximum streak quads |
+| --- | ---: |
+| Economy on either renderer | 1,024 |
+| Projection at Balanced or High | 2,048 |
+| Native Balanced | 4,096 |
+| Native High | 8,192 |
+
+Set observer exposure to zero to hide streaks. The cloud deck and distant precipitation remain. Optional shelter testing adds one visibility query during local rain. For shallow water, compare optical rings and physical deposits [separately](https://github.com/OpenLevelKit/OpenWater/blob/main/Docs/Rain.md).
+
+## Rebuild the original fields
+
+The checked-in assets are ready for use. Rebuilding rewrites Unreal packages. Use a disposable checkout and a built editor target with the Python Script Plugin enabled.
+
+```powershell
+$ue = & ./Tools/engine.ps1
+$file = (Resolve-Path CloudLab.uproject).Path
+$editor = "$ue/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
+& $editor $file -run=OpenCloudsBake -unattended -NoP4 -nosound
+& $editor $file -run=pythonscript "-script=$PWD/Tools/build_materials.py" -AllowCommandletRendering -RenderOffscreen -d3d12 -sm6 -unattended -NoP4 -nosound
+```
+
+For shader-only work skip the texture bake and set `OPENCLOUDS_MATERIALS` locally to a comma-separated selection of `volume,beer,stars,projection,rain,terrain`. Rebuild all affected graphs. Inspect [the shader source](../Tools/Shading), rerun the captures and scan the changed assets for local paths and metadata. Keep raw CSVs, logs, intermediate files and private verification stages outside version control.

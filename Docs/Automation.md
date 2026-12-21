@@ -13,6 +13,8 @@ OpenClouds is free MIT software. Copy the complete plugin folder into an Unreal 
 
 Use the exact Id returned by ListClouds or PreviewClouds. A preview is temporary. Replacing a preview invalidates its old Id. ApplyClouds changes the entire forecast, so carry through every setting you want to retain. The tools never save a level. Use a blank test level without another sky, directional light or atmosphere when previewing.
 
+Pass explicit exposure for point samples. Rain fades near the base and vanishes above it. A local camera roof check affects visible streaks. It never performs a trace on behalf of these read-only queries.
+
 ## Try a read-only check
 
 > Find the OpenClouds editor tools and inspect their schemas. Use PlanClouds on StormFront with a 1,800 second duration, a 4.6 km radius and wind at 8 m/s. Sample the origin at 200 and 990 seconds. At the later time also sample 700,000 cm north and the origin under full shelter. Return rain in mm/h, the base and top in km and the solar hour. Leave actors, clocks and files untouched.

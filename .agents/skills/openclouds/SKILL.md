@@ -1,0 +1,24 @@
+---
+name: openclouds
+description: Install, measure and automate the free MIT OpenClouds Unreal Engine 5.9 plugin. Use for CloudLab, volumetric clouds, weather timelines, WebGPU, local rain, OpenWater integration or editor MCP.
+---
+
+# OpenClouds
+
+Work in the project containing CloudLab.uproject. Read [the setup](../../../README.md) and [weather model](../../../Docs/Weather.md). The plugin is free for personal and commercial use. Sponsorship is optional. Compiled demos include Unreal with separate terms.
+
+## Start read-only
+
+Discover `OpenCloudsEditor.OpenCloudsToolset` through Unreal's local MCP server and read the [live tool schemas](../../../Docs/Automation.md). Start with ListClouds. PlanClouds samples a proposed forecast without an actor. SampleClouds takes a specific Id and a world position in cm. Return the preset, weather seconds, local solar hour, wind in m/s, base and top in km and rain in mm/h. Preserve the level and its clock during inspection.
+
+A default StormFront runs for 1,800 weather seconds. Check a dry origin at 200, a 36 mm/h peak at 990 and clearing at 1,780. At peak check full shelter, the air above the base and a point 700,000 cm from the centre. Use the actual simulated interval to compute water. A steady minute at peak produces 60 litres over 100 m².
+
+## Preview and edit
+
+Use a blank editor level for a transient PreviewClouds session, outside Play. DiscardClouds requires the matching preview Id. Before editing a placed actor confirm the user's target and intended change. ApplyClouds replaces the whole forecast. Preserve the other settings and report the previous and resulting values. Use Undo to reverse an edit. Saving a map or publishing source requires authorization. Keep editor tools out of the game runtime.
+
+## Check a contribution
+
+Run `./Tools/test.ps1` for portable math, `./Tools/test_engine.ps1` for engine changes and `./Tools/test_mcp.ps1` for editor tools. Run `python Tools/tool_index.py` to check the public index. For rendering compare the [fixed views](../../../Docs/Performance.md) and matched frame costs. Inspect exposed and sheltered cameras. Verify [browser builds](../../../Docs/Web.md) on both WebGPU tiers. A projection screenshot is evidence only for the projection. Include units and the exact renderer in observations.
+
+Follow [AGENTS.md](../../../AGENTS.md). Keep integrations in Showcase and update its tested public pin. Open or update one companion OpenLevelKit documentation PR. Keep raw logs, local config, generated build folders and private identifiers out of the patch. Changes to the MIT plugin can be built and tested locally.

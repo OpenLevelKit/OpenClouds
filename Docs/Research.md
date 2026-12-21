@@ -1,12 +1,12 @@
 # Designing the sky
 
-This is a rendering study for games. The timeline is an art tool, not a forecast of real weather. Reference footage is linked for study. No video frames, materials, blueprints or third-party plugin code are distributed here.
+This is a rendering study for games. The timeline gives artists repeatable control over a stylised weather cycle. Reference footage is linked for study. No video frames, materials, blueprints or third-party plugin code are distributed here.
 
 ## What moves
 
 The [WMO International Cloud Atlas](https://cloudatlas.wmo.int/en/principles-of-cloud-classification-genera.html) names ten genera. Its [levels table](https://cloudatlas.wmo.int/en/some-useful-concepts-levels.html) describes overlapping bands that vary by latitude. Useful starting points in a temperate valley are low bases below 2 km, middle clouds around 2–7 km and high clouds around 5–13 km. A cumulonimbus can grow through all three. Altitude alone cannot distinguish the genera.
 
-These are observations at playback times in accelerated footage. The timestamps measure the video, not elapsed atmospheric time.
+These are observations at playback times in accelerated footage. The timestamps refer to video playback. The elapsed atmospheric time varies by clip.
 
 | Study | Visible change | Design consequence |
 | --- | --- | --- |
