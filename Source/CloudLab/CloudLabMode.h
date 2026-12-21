@@ -46,8 +46,10 @@ private:
     void FlightView();
     void AirfieldView();
     void SelectBank(double Seconds);
+    void SelectPallas(double Seconds);
     void AimCamera();
     void Setup(APlayerController* Player);
+    void Control(int32 Action);
     void Input(APlayerController* Player, float Seconds);
     void Capture();
 #if WITH_EDITOR

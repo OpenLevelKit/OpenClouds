@@ -15,6 +15,8 @@ A default StormFront runs for 1,800 weather seconds. Check a dry origin at 200, 
 
 Use PlanCloudPath for geometric segments through the [reference column](../../../Docs/Optics.md). StartCm and EndCm are relative to the proposed origin. Check bValid and which layers are active. A CoastalFog horizontal path of 33,636 cm at height 200 cm should pass about 5% of direct light. This estimate excludes solids, decorative density noise, rain, ice and artistic decks. Report local optical range in metres. Zero indicates no finite liquid limit.
 
+For a known distance or replay use [visibility keys](../../../Docs/Visibility.md). With CoastalFog, FogRangesMetres [100, 200] and FogSampleSeconds 60, check 100, 133.33 and 200 m at seconds 0, 30 and 60. This overrides mass. Report inferred liquid separately from observations. The last key holds.
+
 For a flight, compare paths from 39,000 cm upwards and along the wing. Read [the lighting limits](../../../Docs/Scattering.md). LiquidSunTransmission is a direct ray from the sample. ColumnDirect, ColumnDiffuse and ColumnReflected describe the full column at the sample’s horizontal position. Never use the display brightness or a weather sample to assert a clear path through solid objects. Use a trace where appropriate. For local games, SetPlayerRainExposure scales streaks for one player without changing hydrology or the shared sky.
 
 ## Preview and edit

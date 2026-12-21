@@ -26,7 +26,9 @@ At the origin expect 0 then 36 mm/h. With exposure zero or the offset above expe
 
 > Use PlanClouds with CoastalFog at (0, 0, 200) cm. Read LiquidOpticalRangeMetres. Multiply by 100 to get centimetres. Call PlanCloudPath on the same forecast from that point to (range in cm, 0, 200). Require bValid and bSurfaceFog. Check the direct transmission. Do not create or edit an actor.
 
-Expect about 336.36 m and 0.05. The [column model](Optics.md) excludes texture relief, other artistic decks and opaque occluders. With MarineLayer and default liquid settings, test a vertical line from zero to 80,000 cm. Expect an optical depth of about 13.94. Reject a failed call even if the numbers in its default struct look plausible.
+With the default mass expect about 336.36 m and 0.05. The [column model](Optics.md) excludes texture relief, other artistic decks and opaque occluders. With MarineLayer and default liquid settings, test a vertical line from zero to 80,000 cm. Expect an optical depth of about 13.94. Reject a failed call even if the numbers in its default struct look plausible.
+
+To test an [authored visibility sequence](Visibility.md), use CoastalFog with `liquid.fogRangesMetres` set to `[100, 200]` and `liquid.fogSampleSeconds` set to 60. Read at 0, 60 and then 30 seconds. Expect 100, 200 and 133.33 m. The midpoint follows linear extinction. Repeat the path test for each of these ranges.
 
 ## Try an editor preview
 

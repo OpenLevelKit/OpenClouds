@@ -27,6 +27,8 @@ The [reference column](../Plugins/OpenClouds/Source/OpenClouds/Public/OpenClouds
 
 **A fog bank.** [Wang et al. (2021), C-FOG event C3, Table 1](https://doi.org/10.1007/s10546-021-00675-5) report 0.038 g/m³ and 6.4 µm. This gives 0.00890625 per metre and an estimated 336.36 m optical range. Those outputs are calculated from event means. Real fog varies over space and time. We choose a 120 m top for the sample. Liquid stays uniform up to 20% of that height and below the origin. A cubic curve fades it to zero at the top. The two liquid layers add extinction where they overlap.
 
+If you know the **distance**, set [Fog Ranges Metres](Visibility.md). The PaCE comparison there measures how far the same droplet calculation can miss real horizontal visibility. The airstrip replays an observed clearing.
+
 ## Put a fog bank across a road, river or runway
 
 Set **Fog Bank Radius Metres** to zero for a uniform layer. To limit its horizontal extent, enter a radius from 1 to 50,000 m. Set **Fog Bank Centre Metres** to an XY offset from the sky origin. The same vertical profile applies within the bank. A smooth horizontal taper multiplies the liquid content by `max(0, 1 − distance² / radius²)²`. At half the radius the liquid content is 56.25% of its value on the centreline. The patch shape is an artistic control.
@@ -57,7 +59,7 @@ foreach ($mode in 'Volume','Projection','MobilePreview') {
 
 The tests cover fog at 2 m, clear air at 204 m above the same fog, and a uniform marine layer seen from 390 m. Two more pairs look horizontally and down at 22° through a bounded 120 m radius patch. The check computes an independent 2,000-step midpoint solution for the true direction of each panel. Set **Relief** to zero for this comparison. With relief enabled, the local water path intentionally changes around billows and clearings. A further native test keeps a thin layer, camera, illumination and exposure fixed. It compares the halo 10° to 18° from the sun under three phase settings. In the tested Unreal 5.9 build, positive PhaseG produces the forward lobe. The check catches an inverted convention without relying on the name of a parameter. Mobile Preview runs on desktop hardware.
 
-In the Unreal 5.9 checks for 0.2, the largest absolute transmission errors across the five target arrangements and seven distances were 0.006 for native volume, 0.006 for desktop projection and 0.008 for Windows mobile preview. At 336.36 m through uniform fog we recovered 0.044, 0.044 and 0.052 against 0.050. These are scene measurements after display quantization. They test how closely the render follows the chosen optics. The following sections test how closely those optics describe real clouds.
+In the Unreal 5.9 checks for 0.2, the largest absolute transmission errors across the five target arrangements and seven distances were 0.007 for native volume, 0.006 for desktop projection and 0.008 for Windows mobile preview. At 336.36 m through uniform fog we recovered 0.043, 0.044 and 0.052 against 0.050. These are scene measurements after display quantization. They test how closely the render follows the chosen optics. The following sections test how closely those optics describe real clouds.
 
 ## Check against other clouds
 

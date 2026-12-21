@@ -1,13 +1,28 @@
-// Batch driver for Tools/check_profiles.py. No netCDF library is linked into the game.
+// Batch driver for the profile and visibility studies. No data files are linked into the game.
 #include "OpenCloudsOptics.h"
 #include <iomanip>
 #include <iostream>
+#include <string_view>
 
-int main()
+int main(int argc, char** argv)
 {
     using namespace OpenClouds;
     std::cout << std::setprecision(15);
     LiquidSettings input;
+    if (argc == 2 && std::string_view(argv[1]) == "--fog")
+    {
+        input.surfaceFog = true;
+        while (std::cin >> input.fogGramsM3 >> input.fogRadiusMicrons)
+        {
+            if (!input.Valid() || input.fogGramsM3<=0) return 2;
+            const auto sample = LiquidColumn::From(input,false).At(2);
+            input.fogRadiusMicrons = LiquidSettings{}.fogRadiusMicrons;
+            const auto fixed = LiquidColumn::From(input,false).At(2);
+            std::cout << sample.OpticalRangeMetres() << ' ' << fixed.OpticalRangeMetres() << '\n';
+        }
+        return std::cin.eof() ? 0 : 1;
+    }
+    if (argc != 1) return 2;
     int bins = 0;
     while (std::cin >> input.baseMetres >> input.depthMetres >> input.pathGramsM2 >> input.radiusMicrons >> bins)
     {

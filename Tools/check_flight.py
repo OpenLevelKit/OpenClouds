@@ -10,7 +10,8 @@ from check_capture import require, check_renderer
 
 STILLS = ("FlightHUD AboveDeck WithoutWing AboveSunset AboveNight Skimming Inversion InCloud "
           "InCloudClearView LowerCloud BelowDeck LowFog Return Breakout Ascending FogGround FogOff "
-          "BankBehind BankCross BankAhead FlatDeck FlatBreakout").split()
+          "BankBehind BankCross BankAhead FlatDeck FlatBreakout "
+          "PallasStart PallasMiddle PallasGap PallasEnd").split()
 
 
 def read_samples(text, sequence=False):
@@ -20,7 +21,7 @@ def read_samples(text, sequence=False):
     readings = []
     for i, (name, time, z, liquid, mor) in enumerate(rows):
         t, height, lwc, distance = map(float, (time, z, liquid, mor))
-        ground = name.startswith(("Bank", "Fog"))
+        ground = name.startswith(("Bank", "Fog", "Pallas"))
         if sequence:
             exact_time = 143 + 49*i/360
             require(abs(t - exact_time) < .0006, "Out-of-order flight sample")
@@ -34,6 +35,10 @@ def read_samples(text, sequence=False):
         fog = .038*(1-u*u*(3-2*u)) if name in ("LowFog", "FogGround") else 0
         if name.startswith("Bank"):
             fog = .095*max(0, 1-((450-.6*t)/260)**2)**2
+        if name.startswith("Pallas"):
+            # At 25:30 the extinction falls halfway between two observations.
+            observed = {0: 90, 900: 200, 1530: 2/(1/470 + 1/670), 1800: 860}
+            fog = log(20)*6.4/(1.5*observed[t])
         beta = 1.5*(mass/9.2+fog/6.4)
         require(abs(mass+fog-lwc) < .00008, f"Liquid content at {name}")
         require(abs((log(20)/beta if beta else 0)-distance) < max(.05, distance*.002), f"Range at {name}")
@@ -74,7 +79,8 @@ def check(folder, mode, sequence):
             ("BelowDeck", "LowFog", 2), ("FogGround", "FogOff", 10),
             ("InCloud", "BelowDeck", 6), ("InCloud", "AboveDeck", 6),
             ("BankBehind", "BankCross", 16), ("BankCross", "BankAhead", 6),
-            ("AboveDeck", "FlatDeck", 5), ("Breakout", "FlatBreakout", 6)
+            ("AboveDeck", "FlatDeck", 5), ("Breakout", "FlatBreakout", 6),
+            ("PallasStart", "PallasMiddle", 4), ("PallasMiddle", "PallasEnd", 8)
         ]:
             delta = change(views[a], views[b])
             print(f"{a} to {b} difference {delta:.2f}/255")

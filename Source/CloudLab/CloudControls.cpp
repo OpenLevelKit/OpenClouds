@@ -2,6 +2,7 @@
 
 #include "Camera/CameraActor.h"
 #include "CloudRoute.h"
+#include "PallasVisibility.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -81,6 +82,93 @@ void ACloudLabMode::SelectBank(double Seconds)
     Weather->SetForecast(F,Seconds);
 }
 
+void ACloudLabMode::SelectPallas(double Seconds)
+{
+    const double Hour = Weather->SampleWeather(Camera->GetActorLocation()).SolarHour;
+    Select(EOpenCloudsPreset::CoastalFog,Seconds,Hour,false);
+    auto F = Weather->Forecast;
+    F.Liquid.FogRangesMetres.Append(CloudLab::PallasRanges,UE_ARRAY_COUNT(CloudLab::PallasRanges));
+    F.StormSeconds = F.Liquid.FogSampleSeconds * (F.Liquid.FogRangesMetres.Num()-1);
+    Weather->SetForecast(F,Seconds);
+}
+
+void ACloudLabMode::Control(int32 Action)
+{
+    auto F = Weather->Forecast;
+    const double Hour = Weather->SampleWeather(Weather->GetActorLocation()).SolarHour;
+    switch (Action)
+    {
+        case 0:
+        case 1:
+            Select(EOpenCloudsPreset((int(F.Preset)+(Action?1:-1)+SkyPresets)%SkyPresets),0,Hour,false);
+            break;
+        case 2: Select(EOpenCloudsPreset::StormFront,F.StormSeconds*0.55,14,false); break;
+        case 3:
+            if (bAirfield)
+            {
+                if (F.Liquid.FogRangesMetres.IsEmpty()) SelectPallas(0);
+                else Select(EOpenCloudsPreset::CoastalFog,0,Hour,false);
+                break;
+            }
+            if (bFlight)
+            {
+                // Compare like for like at the same pose, including altitude hold.
+                F.Liquid.Relief = F.Liquid.Relief>0 ? 0 : 1;
+                Weather->SetForecast(F,Weather->WeatherSeconds);
+                break;
+            }
+            if (!bHighView && F.Preset!=EOpenCloudsPreset::StormFront)
+                Select(EOpenCloudsPreset::StormFront,F.StormSeconds*0.55,14,true);
+            else { bHighView = !bHighView; AimCamera(); }
+            break;
+        case 4:
+            F.DaySeconds = 0;
+            F.StartHour = (Hour<5 || Hour>20) ? 15.5 : (Hour<17 ? 18.15 : 0);
+            Weather->SetForecast(F,Weather->WeatherSeconds);
+            bHighView = false;
+            if (!bFlight) AimCamera();
+            break;
+        case 5:
+            F.DaySeconds = F.DaySeconds>0 ? 0 : 1680;
+            F.StartHour = F.DaySeconds>0 ?
+                FMath::Fmod(24+Hour-FMath::Fmod(24*Weather->WeatherSeconds/F.DaySeconds,24.),24.) : Hour;
+            Weather->SetForecast(F,Weather->WeatherSeconds);
+            Weather->bPaused = false;
+            break;
+        case 6:
+            if (!F.Liquid.FogRangesMetres.IsEmpty() && Weather->WeatherSeconds>=F.StormSeconds)
+            {
+                Weather->Seek(0);
+                Weather->bPaused = false;
+            }
+            else Weather->bPaused = !Weather->bPaused;
+            break;
+        case 7:
+            if (bFlight) bWing = !bWing;
+            else if (bAirfield)
+            {
+                if (F.Liquid.FogBankRadiusMetres>0) Select(EOpenCloudsPreset::CoastalFog,0,Hour,false);
+                else SelectBank(650);
+            }
+            else Weather->ObserverExposure = 1-Weather->ObserverExposure;
+            break;
+        case 8:
+            Select(EOpenCloudsPreset::MarineLayer,0,Hour,false,!bFlight);
+            break;
+        case 9:
+            if (F.Preset==EOpenCloudsPreset::CoastalFog)
+            {
+                F.Preset = EOpenCloudsPreset::Clear;
+                F.Liquid.bSurfaceFog = false;
+            }
+            else F.Liquid.bSurfaceFog = !F.Liquid.bSurfaceFog;
+            Weather->SetForecast(F,Weather->WeatherSeconds);
+            break;
+        case 10: bOverlay = !bOverlay; break;
+        default: break;
+    }
+}
+
 void ACloudLabMode::Input(APlayerController* Player, float Seconds)
 {
     auto Hit = [Player](FKey Key){ return Player->WasInputKeyJustPressed(Key); };
@@ -109,65 +197,13 @@ void ACloudLabMode::Input(APlayerController* Player, float Seconds)
     if (!bOverlay && Press && X<172 && Y>=ButtonY) { Action = 10; bDragging = false; }
     if (!Held) bDragging = bScrubbing = false;
 
-    auto F = Weather->Forecast;
-    const double Hour = Weather->SampleWeather(Weather->GetActorLocation()).SolarHour;
-    switch (Action)
+    // Avoid copying any recorded samples in frames with no weather edit.
+    if (Action>=0) Control(Action);
+    const auto& F = Weather->Forecast;
+    if (bAirfield && !F.Liquid.FogRangesMetres.IsEmpty() && Weather->WeatherSeconds>=F.StormSeconds)
     {
-        case 0:
-        case 1:
-            Select(EOpenCloudsPreset((int(F.Preset)+(Action?1:-1)+SkyPresets)%SkyPresets),0,Hour,false);
-            break;
-        case 2: Select(EOpenCloudsPreset::StormFront,F.StormSeconds*0.55,14,false); break;
-        case 3:
-            if (bFlight)
-            {
-                // Compare like for like at the same pose, including altitude hold.
-                F.Liquid.Relief = F.Liquid.Relief>0 ? 0 : 1;
-                Weather->SetForecast(F,Weather->WeatherSeconds);
-                break;
-            }
-            if (!bHighView && F.Preset!=EOpenCloudsPreset::StormFront)
-                Select(EOpenCloudsPreset::StormFront,F.StormSeconds*0.55,14,true);
-            else { bHighView = !bHighView; AimCamera(); }
-            break;
-        case 4:
-            F.DaySeconds = 0;
-            F.StartHour = (Hour<5 || Hour>20) ? 15.5 : (Hour<17 ? 18.15 : 0);
-            Weather->SetForecast(F,Weather->WeatherSeconds);
-            bHighView = false;
-            if (!bFlight) AimCamera();
-            break;
-        case 5:
-            F.DaySeconds = F.DaySeconds>0 ? 0 : 1680;
-            F.StartHour = F.DaySeconds>0 ?
-                FMath::Fmod(24+Hour-FMath::Fmod(24*Weather->WeatherSeconds/F.DaySeconds,24.),24.) : Hour;
-            Weather->SetForecast(F,Weather->WeatherSeconds);
-            Weather->bPaused = false;
-            break;
-        case 6: Weather->bPaused = !Weather->bPaused; break;
-        case 7:
-            if (bFlight) bWing = !bWing;
-            else if (bAirfield)
-            {
-                if (F.Liquid.FogBankRadiusMetres>0) Select(EOpenCloudsPreset::CoastalFog,0,Hour,false);
-                else SelectBank(650);
-            }
-            else Weather->ObserverExposure = 1-Weather->ObserverExposure;
-            break;
-        case 8:
-            Select(EOpenCloudsPreset::MarineLayer,0,Hour,false,!bFlight);
-            break;
-        case 9:
-            if (F.Preset==EOpenCloudsPreset::CoastalFog)
-            {
-                F.Preset = EOpenCloudsPreset::Clear;
-                F.Liquid.bSurfaceFog = false;
-            }
-            else F.Liquid.bSurfaceFog = !F.Liquid.bSurfaceFog;
-            Weather->SetForecast(F,Weather->WeatherSeconds);
-            break;
-        case 10: bOverlay = !bOverlay; break;
-        default: break;
+        if (Weather->WeatherSeconds>F.StormSeconds) Weather->Seek(F.StormSeconds);
+        Weather->bPaused = true;
     }
     if (Hit(EKeys::V)) Weather->SetRenderer(Weather->UsesVolume()?EOpenCloudsRenderer::Projection :
                                            EOpenCloudsRenderer::Volume,Weather->Quality);
@@ -239,7 +275,8 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     Text(TEXT("CloudLab"),Margin,31,31,Accent);
     Text(Weather->UsesVolume() ? FString::Printf(TEXT("Volume  /  %s"),Tiers[int(Weather->Quality)]) :
          TEXT("Sky projection"),Margin,65,17,Muted);
-    Text(bFlight ? TEXT("Deck flight") : bAirfield ? TEXT("Airstrip") : UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
+    const bool Pallas = !Weather->Forecast.Liquid.FogRangesMetres.IsEmpty();
+    Text(bFlight ? TEXT("Deck flight") : Pallas ? TEXT("Pallas replay") : bAirfield ? TEXT("Airstrip") : UTF8_TO_TCHAR(Name),ScrubLeft,32,25,FLinearColor::White);
     const bool Fog = State.Preset==EOpenCloudsPreset::CoastalFog || Weather->Forecast.Liquid.bSurfaceFog;
     if (bFlight || Fog || State.Preset==EOpenCloudsPreset::MarineLayer)
     {
@@ -264,12 +301,12 @@ void ACloudLabMode::Draw(UCanvas& Canvas) const
     Rect(ScrubLeft,60,(ScrubRight-ScrubLeft)*Fraction,5,Accent);
     Rect(ScrubLeft+(ScrubRight-ScrubLeft)*Fraction-6,52,12,21,FLinearColor::White);
     const TCHAR* Labels[] = {TEXT("Previous"),TEXT("Next"),TEXT("Rain"),
-        bFlight?TEXT("Billows"):bHighView?TEXT("Valley"):TEXT("Tower"),
+        bFlight?TEXT("Billows"):bAirfield?TEXT("Pallas"):bHighView?TEXT("Valley"):TEXT("Tower"),
         TEXT("Light"),TEXT("Day cycle"),Weather->bPaused?TEXT("Play"):TEXT("Pause"),
         bFlight ? TEXT("Wing") : bAirfield ? TEXT("Fog bank") : TEXT("Shelter"),bFlight ? TEXT("Land") : TEXT("Flight"),TEXT("Fog"),TEXT("Hide")};
     for (int32 I=0; I<CloudButtons; ++I)
     {
-        const bool Active = (I==2 && State.RainMmPerHour>0) || (I==3 && (bFlight ? Weather->Forecast.Liquid.Relief>0 : bHighView)) ||
+        const bool Active = (I==2 && State.RainMmPerHour>0) || (I==3 && (bFlight ? Weather->Forecast.Liquid.Relief>0 : Pallas || bHighView)) ||
             (I==5 && Weather->Forecast.DaySeconds>0) || (I==6 && Weather->bPaused) ||
             (I==7 && (bFlight ? bWing : bAirfield ? Weather->Forecast.Liquid.FogBankRadiusMetres>0 :
                       Weather->ObserverExposure==0)) || (I==8 && bFlight) || (I==9 && Fog);

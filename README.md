@@ -47,7 +47,7 @@ Set `UE_59_ROOT` locally if auto-detection fails. You can also open the project 
 | --- | --- |
 | Left / right or Previous / Next | Cycle through all fourteen skies. |
 | R or Rain | Jump to peak rainfall. |
-| B | Switch between the tower and valley on the ground. In flight, toggle billows to see the reference deck at the same position. |
+| B | Toggle billows in flight. At the airstrip replay [30 minutes of measured visibility](Docs/Visibility.md). Elsewhere switch between tower and valley. |
 | F or Flight | Enter a 192-second flight loop at 3× speed. Use F again to land. |
 | Up / down in flight | Climb or descend, then hold altitude. Home or scrubbing returns to the route. |
 | G or Fog | Toggle low fog with the current sky. |
