@@ -108,7 +108,7 @@ function Invoke-CloudLabVerification {
                             break
                         } catch {
                             $ErrorCode=$_.Exception.GetBaseException().HResult
-                            if ($Attempt -ge 5 -or $ErrorCode -notin 0x80070020,0x80070021) { throw }
+                            if ($Attempt -ge 8 -or $ErrorCode -notin 0x80070020,0x80070021) { throw }
                             Start-Sleep -Milliseconds (100 * ($Attempt+1))
                             Assert-VerificationParents $Parent
                             $Retry=Get-Item -LiteralPath $Entry.FullName -Force
