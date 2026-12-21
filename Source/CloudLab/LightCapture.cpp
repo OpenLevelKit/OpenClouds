@@ -13,6 +13,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInterface.h"
 #include "UnrealClient.h"
+#include "Misc/FileHelper.h"
 
 namespace
 {
@@ -25,11 +26,53 @@ struct FReading
     double Radius = 9.2;
     bool IsGrid() const { return !Name; }
     int32 Mode = 0;
+    double Base = 193;
+    double Depth = 377;
 };
 
-// Equator on day 81 puts the noon sun directly over a horizontal card.
-TArray<FReading> Stations()
+// A bounded batch of local retrievals. Only the geometric and optical
+// inputs reach the renderer. Keep the independent meter observations out.
+bool AppendColumn(const FString& Line, TArray<FReading>& Grid)
 {
+    TArray<FString> Fields;
+    if (Line.ParseIntoArrayWS(Fields)!=5) return false;
+    double Values[5];
+    for (int32 I=0; I<5; ++I)
+        if (!Fields[I].IsNumeric() || !LexTryParseString(Values[I],*Fields[I]) || !FMath::IsFinite(Values[I]))
+            return false;
+
+    const auto [Hour,Base,Depth,Path,Radius] = Values;
+    if (!(Hour>=12 && Hour<=18 && Path>0 && OpenClouds::LiquidSettings{Base,Depth,Path,Radius}.Valid()))
+        return false;
+    Grid.Add({nullptr,Hour});
+    for (int32 Mode=0; Mode<=1; ++Mode)
+        Grid.Add({nullptr,Hour,1.5*Path/Radius,false,Radius,Mode,Base,Depth});
+    return true;
+}
+
+// Equator on day 81 puts the noon sun directly over a horizontal card.
+TArray<FReading> Stations(const FString& Folder)
+{
+    if (FParse::Param(FCommandLine::Get(),TEXT("CloudColumns")))
+    {
+        const FString Path = Folder/TEXT("columns.txt");
+        TArray<FString> Lines;
+        TArray<FReading> Grid;
+        if (IFileManager::Get().FileSize(*Path)<=32768 &&
+            FFileHelper::LoadFileToStringArray(Lines,*Path) && !Lines.IsEmpty() && Lines.Num()<=128)
+        {
+            for (const auto& Line : Lines)
+                if (!AppendColumn(Line,Grid))
+                {
+                    UE_LOG(LogTemp,Error,TEXT("Invalid meter column."));
+                    return {};
+                }
+            return Grid;
+        }
+        UE_LOG(LogTemp,Error,TEXT("Expected 1 to 128 meter columns."));
+        return {};
+    }
+
     if (!FParse::Param(FCommandLine::Get(),TEXT("CloudSweep")))
         return {
             {TEXT("BareSun"),12,0,true}, {TEXT("BareMoon"),0,0,true},
@@ -115,7 +158,7 @@ double Measure(USceneCaptureComponent2D* Meter, bool Sky)
 
 void ACloudLabMode::CaptureLight()
 {
-    static const TArray<FReading> Samples = Stations();
+    static const TArray<FReading> Samples = Stations(Output);
     constexpr int32 Hold = 95;
     const int32 Index = (Frame-1)/Hold;
     if (Index>=Samples.Num())
@@ -137,6 +180,8 @@ void ACloudLabMode::CaptureLight()
         FOpenCloudsForecast Sky;
         Sky.Preset = Test.Tau>0 ? EOpenCloudsPreset::MarineLayer : EOpenCloudsPreset::Clear;
         Sky.Liquid.Relief = 0;
+        Sky.Liquid.BaseMetres = Test.Base;
+        Sky.Liquid.DepthMetres = Test.Depth;
         Sky.Liquid.EffectiveRadiusMicrons = Test.Radius;
         Sky.Liquid.PathGramsPerSquareMetre = Test.Tau*Test.Radius/1.5;
         Sky.StartHour = Test.Hour;
@@ -153,8 +198,9 @@ void ACloudLabMode::CaptureLight()
         if (Test.IsGrid())
         {
             const auto State = Weather->SampleWeather(Weather->GetActorLocation());
-            UE_LOG(LogTemp,Display,TEXT("LightGrid %.1f %.1f %.1f %d %.7f %.7f %.7f %.7f"),
-                   Test.Hour,Test.Radius,Test.Tau,Test.Mode,Beam,Total,State.ColumnDirect,State.ColumnDiffuse);
+            UE_LOG(LogTemp,Display,TEXT("LightGrid %.9f %.9f %.9f %d %.7f %.7f %.7f %.7f %.9f %.9f"),
+                   Test.Hour,Test.Radius,Test.Tau,Test.Mode,Beam,Total,State.ColumnDirect,State.ColumnDiffuse,
+                   Test.Base,Test.Depth);
             return;
         }
         // How much source illuminance does this atmosphere need for one lux on

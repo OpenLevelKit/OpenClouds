@@ -91,3 +91,37 @@ We froze the adjustment before running the second grid. The table gives absolute
 The worst direct error on the second grid was 0.46 percentage points. The comparison is for a level, continuous cloud under the default atmosphere. Textured clouds, different ambient captures and different exposure or quality settings need their own review.
 
 These comparisons test implementation consistency. A photopic lux estimate from an RGB card is a different quantity from the broadband watts per square metre in the [ground radiation comparison](Scattering.md).
+
+## What the ground station saw
+
+The independent check asks a different question. If we give the renderer observed liquid layers, does it darken the ground by roughly as much as an instrument saw? We used the same two sets of accepted minutes at Cabauw as the [sunlight study](Scattering.md#a-check-against-independent-sunlight-measurements), with dates, Cloudnet inputs, rejection rules and clear-sky model held fixed. The station data were already used to **evaluate** the math. They were kept out of the calibration of the lower-face adjustment.
+
+For each 30-second profile, [the experiment](../Tools/render_columns.py) passes the cloud base, geometrical depth, retrieved water path, mean retrieved radius and an equivalent solar hour to Unreal. The local hour reproduces the elevation at the equator on day 81. It ignores azimuth because the deck is horizontally uniform. Only those inputs reach the game. We use zero relief, Earth lighting, Balanced native volume, standard atmosphere and the same meter as above.
+
+Each profile needs three readings of the same horizontal gray card. The first is a clear reference at the same elevation. The next two render the deck with adjusted and original fill. We take the ratio to clear for each, then average the two estimates within the minute. We also check the in-engine reference column against the standalone C++ calculation. The whole comparison uses 496 profiles and 1,488 lighting states. After each change the capture waits 95 frames and measures both direct and total light.
+
+The observed ratio is [BSRN](https://bsrn.awi.de/) global horizontal irradiance divided by a clear-sky estimate. All errors below are percentage points of the clear reference. Positive bias means the estimate was too bright. The last column measures linear correlation.
+
+| Cabauw 2024 | Source | Mean bias | Mean absolute error | Median absolute error | Correlation |
+| --- | --- | ---: | ---: | ---: | ---: |
+| June, 209 minutes | Reference column | −2.32 | 18.12 | 13.51 | 0.39 |
+| | Original card | −24.44 | 26.11 | 20.12 | 0.34 |
+| | Adjusted card | −1.09 | 17.64 | 12.81 | 0.39 |
+| September, 39 minutes | Reference column | +9.49 | 13.22 | 8.06 | 0.55 |
+| | Original card | −10.52 | 14.46 | 12.05 | 0.32 |
+| | Adjusted card | +9.76 | 13.16 | 8.34 | 0.55 |
+
+In June the adjusted fill reduced mean absolute error by **8.47 points** on the pooled sample. It did better on 15 of the 18 dates. Weighting dates equally gave 8.50 points of improvement. Removing any one date gave improvements between 7.80 and 11.47 points. The original renderer made the ground far too dark on average. A constant 0.5 estimate still scored slightly better than the new card on mean absolute error in June (17.27 points). In September the same constant gave 17.28 points.
+
+In September the adjusted version did better on two of four dates. Dropping a single date changed the reduction in mean absolute error from **−1.78 to +16.14 points** depending on which date was omitted. Giving equal weight to each date instead of each minute gave +5.46 points. The small pooled improvement could reverse with a different set of days. The ranges describe sensitivity to coverage and cannot establish statistical confidence.
+
+These ratios compare changes in brightness. A conversion between lux and broadband irradiance depends on the spectrum and sky conditions, as shown in [daylight efficacy measurements](https://doi.org/10.1177/096032718802000405). A game sky cannot reconstruct cloud breaks, nearby shadows, actual aerosol loading or the spectrum at the instrument from a single vertical retrieval. The brightness of a flat card also excludes changes in player exposure, terrain and reflections.
+
+**Reproduce it.** Follow the [Cloudnet data and credit instructions](Optics.md) and [BSRN data conditions and acknowledgements](Scattering.md). The observations are from ACTRIS Cloudnet at Cabauw and Wouter Knap (2024), KNMI, PANGAEA [June](https://doi.org/10.1594/PANGAEA.973260) and [September](https://doi.org/10.1594/PANGAEA.973262). Keep the tables, inputs, captures and logs private. Only aggregate results are recorded here.
+
+Build the editor and the portable `light` utility as above and in the scattering guide. With PowerShell 7 on the path, point `$folder` to the prepared data directory and run both commands. Each starts fresh offscreen processes, at most 96 profiles per batch.
+
+```powershell
+python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0624.tab') --render
+python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0924.tab') --autumn --render
+```

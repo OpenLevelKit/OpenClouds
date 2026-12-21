@@ -59,7 +59,8 @@ void ACloudLabMode::CaptureGrain()
 {
     // Stationary holds isolate temporal noise from actual motion and wind.
     static const bool bDense = FParse::Param(FCommandLine::Get(),TEXT("CloudDense"));
-    constexpr double Times[] = {0,33.5,39,53.5,159.25};
+    static const bool bCheck = FParse::Param(FCommandLine::Get(),TEXT("CloudHoldout"));
+    constexpr double Times[][2] = {{0,18},{33.5,30},{39,37},{53.5,157.5},{159.25,171}};
     constexpr int32 Warm = 64, Frames = 16, Count = Warm+Frames;
     const int32 View = (Frame-1)/Count, Step = (Frame-1)%Count;
     if (View>=UE_ARRAY_COUNT(Times))
@@ -70,7 +71,7 @@ void ACloudLabMode::CaptureGrain()
     if (Step==0)
     {
         if (bDense) Weather->SetActorTickEnabled(true);
-        Select(Preset::MarineLayer,Times[View],16.6,false,true);
+        Select(Preset::MarineLayer,Times[View][bCheck ? 1 : 0],16.6,false,true);
         Weather->bPaused = true;
         bOverlay = false;
         FlightView();

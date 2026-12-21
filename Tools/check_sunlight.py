@@ -1,7 +1,7 @@
 """Independent comparison with surface irradiance at Cabauw, June or September 2024.
 
 Use a local copy of the BSRN research data following the conditions in
-Docs/Optics.md. The file is never redistributed with source or game builds.
+Docs/Scattering.md. The file is never redistributed with source or game builds.
 """
 import argparse
 import csv
@@ -59,11 +59,12 @@ def irradiance(path, period):
             yield (day, minute), total/clear
 
 
-def compare(folder, path, program, period):
+def compare(folder, path, program, period, render=False):
     sources(folder, False, period)
     measured = dict(irradiance(path, period))
     lines, times = [], []
     offsets = defaultdict(list)
+    profiles = defaultdict(list)
     for day, hour, (base, depth, path_g, radius, _), _ in timed_profiles(folder, period):
         key = day, int(hour*60)
         if key in measured:
@@ -73,6 +74,7 @@ def compare(folder, path, program, period):
             offsets[key].append((base+.5*depth)*(1-mu*mu)**.5/mu)
             lines.append(f"{radius} {1.5*path_g/radius} {mu}\n")
             times.append(key)
+            profiles[key].append((base, depth, path_g, radius))
     result = subprocess.run([str(program.resolve(strict=True))], text=True, check=True,
                             input="".join(lines), stdout=subprocess.PIPE)
     flux = defaultdict(list)
@@ -105,6 +107,22 @@ def compare(folder, path, program, period):
               *np.round([err.mean(), abs(err).mean(), np.median(abs(err)),
                          abs(beam-obs).mean(), abs(.5-obs).mean(), np.corrcoef(model, obs)[0,1]],4))
 
+    if render:
+        from render_columns import day_sensitivity, field_results
+        rows = field_results((sun_height(*key), profiles[key]) for key in paired)
+        model, old, current = np.array(list(rows)).T
+        reference = np.array([value[0] for value in paired.values()])
+        np.testing.assert_allclose(model, reference, atol=1.e-6, rtol=0)
+        obs = np.array([measured[k] for k in paired])
+        print("All paired minutes", len(current), "bias, mean abs, median abs, correlation (fractions)")
+        for label, estimate in (("Column", model), ("Original card", old), ("Adjusted card", current)):
+            diff = estimate-obs
+            print(label, *np.round([diff.mean(), abs(diff).mean(), np.median(abs(diff)),
+                                    np.corrcoef(estimate, obs)[0, 1]], 6))
+        wins, n, gain, lo, hi = day_sensitivity([k[0] for k in paired], obs, old, current)
+        print(f"Adjusted MAE lower on {wins}/{n} dates, date-balanced reduction {100*gain:.3f} points, "
+              f"pooled reduction after omitting one date {100*lo:.3f} to {100*hi:.3f} points")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -112,5 +130,6 @@ if __name__ == "__main__":
     parser.add_argument("bsrn", type=Path, help="Local Cabauw BSRN table in tab-delimited UTF-8")
     parser.add_argument("--autumn", action="store_true", help="Use 11–18 September instead of 8–30 June")
     parser.add_argument("--program", type=Path, default=root / "build/light.exe")
+    parser.add_argument("--render", action="store_true", help="Also meter original and adjusted fill in UE")
     args = parser.parse_args()
-    compare(args.folder, args.bsrn, args.program, "autumn" if args.autumn else "holdout")
+    compare(args.folder, args.bsrn, args.program, "autumn" if args.autumn else "holdout", args.render)

@@ -5,10 +5,12 @@ from math import cos, exp, pi, radians
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_light import validate, ELEVATIONS
-from check_irradiance import compare, grid, read
+from render_columns import day_sensitivity, field_results
+from check_irradiance import columns, compare, grid, read
 
 
 def card():
@@ -44,6 +46,38 @@ class LightTests(unittest.TestCase):
                         rows[:-1]+["LightSample Repeat 0 0 1.2"]):
                 with self.assertRaises(ValueError):
                     validate("\n".join(bad))
+
+    def test_field_profiles(self):
+        rows = ["LightGrid 12 9.2 0 0 900 1000 1 0 193 377"] + [
+            f"LightGrid 12 10 1.5 {mode} 201 550 {exp(-1.5)} 0.3 490 200" for mode in (0, 1)]
+        inputs = [(12, 490, 200, 10, 10)]
+        self.assertEqual(list(columns("\n".join(rows), inputs)), [(exp(-1.5)+.3, .55, .55)])
+        for bad in (rows[:-1], rows*2, rows[::-1], rows[:2]+[rows[2].replace("490", "492")],
+                    rows[:2]+[rows[2].replace("201", "300")], [rows[0].replace("900", "nan")]+rows[1:]):
+            with self.assertRaises(ValueError):
+                list(columns("\n".join(bad), inputs))
+
+    def test_paired_meter_keeps_order_across_batches(self):
+        calls = []
+
+        def fake(rows):
+            calls.append(len(rows))
+            return [(hour, base, path) for hour, base, _, path, _ in rows]
+
+        pairs = [(.5, [(i, 200, 20, 5), (i+1, 210, 18, 6)]) for i in range(50)]
+        with patch("render_columns.render", side_effect=fake):
+            result = list(field_results(pairs))
+            self.assertEqual(calls, [96, 4])
+            self.assertEqual(result, [(16, i+.5, 19) for i in range(50)])
+            with self.assertRaises(ValueError):
+                list(field_results([(.9, [pairs[0][1][0]])]))
+
+    def test_daily_sensitivity(self):
+        # The first date has two poor old readings. The second has one poor new one.
+        self.assertEqual(day_sensitivity([1, 1, 2], [0]*3, [.5, 1, 0], [0, 0, .25]),
+                         (1, 2, .25, -.25, .75))
+        with self.assertRaises(ValueError):
+            day_sensitivity([1, 1], [0, 0], [1, 1], [0, 1])
 
     def test_sweep(self):
         for holdout, size in ((False, 24), (True, 54)):

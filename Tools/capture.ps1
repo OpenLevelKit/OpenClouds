@@ -8,6 +8,7 @@ param(
     [switch]$Earth,
     [switch]$Meter,
     [switch]$LightSweep,
+    [string]$Columns,
     [switch]$Holdout,
     [switch]$Split,
     [switch]$Flight,
@@ -36,8 +37,14 @@ if ($Mode -eq 'Projection') { $Render+='-CloudProjection' }
 if ($Mode -eq 'MobilePreview') {
     $Render=@('-d3d11','-FeatureLevelES31','-ini:Engine:[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=0,[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0,[SystemSettings]:r.ForceDebugViewModes=2,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
 }
-if ($Holdout -and !$LightSweep) { throw 'Holdout requires LightSweep.' }
-if ($LightSweep) { $Meter=$true }
+if ($Holdout -and !($LightSweep -or $Grain)) { throw 'Holdout requires LightSweep or Grain.' }
+if ($Columns) {
+    if ($LightSweep -or $Quality -ne 'Balanced') { throw 'Use Columns alone at Balanced quality.' }
+    $InputFile=Get-Item -LiteralPath $Columns
+    if ($InputFile.PSIsContainer -or !$InputFile.Length -or $InputFile.Length -gt 32768) { throw 'Check column file size.' }
+    Copy-Item -LiteralPath $InputFile.FullName -Destination "$Folder/columns.txt"
+}
+if ($LightSweep -or $Columns) { $Meter=$true }
 if ((@($Optics,$Meter,$Split,$Grain,$Flight,$FlightSequence,$FlightLap,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
 if ($Quality -ne 'Balanced') { $Render+="-Cloud$Quality" }
 $Checks=@()
@@ -53,12 +60,17 @@ if ($Earth -or $Meter) {
 if ($Meter) {
     $Render+='-CloudMeter'
     $Validator='check_light.py'
+    if ($Columns) {
+        $Render+='-CloudColumns'
+        $Validator='check_irradiance.py'
+        $Checks+='--columns'
+    }
     if ($LightSweep) {
         $Render+='-CloudSweep'
         $Validator='check_irradiance.py'
-        if ($Holdout) { $Render+='-CloudHoldout'; $Checks+='--holdout' }
     }
 }
+if ($Holdout) { $Render+='-CloudHoldout'; $Checks+='--holdout' }
 if ($Optics) {
     $Render+=@('-CloudRange','-ExecCmds=ShowFlag.Tonemapper 0')
     $Validator='check_optics.py'
@@ -101,6 +113,14 @@ $Light=if ($Earth -or $Meter) { 'earth' } else { 'default' }
 $Tier=@{Economy=0; Balanced=1; High=2}[$Quality]
 if (!(Select-String -LiteralPath "$Folder/editor.log" -Quiet -SimpleMatch "CloudLab lighting $Light quality $Tier")) {
     throw 'Unexpected light mode or quality.'
+}
+if ($Near -or $CloseUp) {
+    foreach ($Setting in $Commands.Split(',')) {
+        $Key,$Value=$Setting.Split(' ')
+        if (!(Select-String -LiteralPath "$Folder/editor.log" -Quiet -SimpleMatch "$Key = `"$Value`"")) {
+            throw 'Flight sampling settings did not apply.'
+        }
+    }
 }
 & python "$PSScriptRoot/$Validator" $Folder $Mode @Checks
 if ($LASTEXITCODE) { throw 'CloudLab visual regression.' }

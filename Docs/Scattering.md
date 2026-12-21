@@ -80,6 +80,8 @@ We also checked a possible explanation. The path to the sun crosses the middle o
 
 **Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260) and [Basic and other measurements of radiation at station Cabauw (2024-09)](https://doi.org/10.1594/PANGAEA.973262), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. We acknowledge the Cabauw station, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
 
+**Does the game actually show this light?** The [Unreal gray card study](EarthLighting.md#what-the-ground-station-saw) repeats both comparisons in the renderer with the original and adjusted diffuse light. It also checks how sensitive the result is to missing days.
+
 ## Reproduce the comparisons
 
 Use a private folder outside the project. Neither Unreal nor shipping games require these Python dependencies. The original runs used NumPy 2.5.5, SciPy 1.18.1, miepython 3.4.0 and h5py 3.16.0. Calculations from scratch can take tens of minutes. Start with an empty cache when changing numerical settings.

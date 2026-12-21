@@ -19,6 +19,8 @@ class Sample:
     total: float
     direct: float
     diffuse: float
+    base: float = 193
+    depth: float = 377
 
 
 def grid(holdout):
@@ -33,18 +35,41 @@ def read(text, holdout):
     for hour in hours:
         expected.append((hour, 9.2, 0, 0))
         expected.extend((hour, r, tau, m) for r in radii for tau in depths for m in range(modes))
-    rows = re.findall(r"LightGrid ([^\r\n]+)", text)
+    rows = samples(text)
     require(len(expected) == len(rows), "Incomplete light sweep")
     data = {}
-    for key, row in zip(expected, rows):
-        s = Sample(*map(float, row.split()))
+    for key, s in zip(expected, rows):
         require((s.hour, s.radius, s.tau, s.mode) == key, "Unexpected sample order")
-        mu = cos(radians(15*(s.hour-12)))
-        require(abs(s.direct-exp(-s.tau/mu)) < 1.e-6 and 0 <= s.diffuse <= 1-s.direct+1.e-6,
-                "Column direct or diffuse fraction")
-        require(0 <= s.beam <= s.total < 60000, "Bad HDR reading")
+        require((s.base, s.depth) == (193, 377), "Unexpected deck")
         data[key] = s
     return data
+
+
+def samples(text):
+    data = []
+    for row in re.findall(r"LightGrid ([^\r\n]+)", text):
+        s = Sample(*map(float, row.split()))
+        mu = cos(radians(15*(s.hour-12)))
+        require(mu > 0 and abs(s.direct-exp(-s.tau/mu)) < 1.e-6 and 0 <= s.diffuse <= 1-s.direct+1.e-6,
+                "Column direct or diffuse fraction")
+        require(0 <= s.beam <= s.total < 60000, "Bad HDR reading")
+        data.append(s)
+    return data
+
+
+def columns(text, profiles):
+    rows = samples(text)
+    require(1 <= len(profiles) <= 128 and len(rows) == len(profiles)*3, "Incomplete column test")
+    for i, (hour, base, depth, path, radius) in enumerate(profiles):
+        clear, current, original = rows[3*i:3*i+3]
+        require(abs(clear.hour-hour) < 1.e-8 and clear.tau == clear.mode == 0 and
+                0 < clear.beam < clear.total, "Missing clear reference")
+        for mode, s in enumerate((current, original)):
+            actual = (s.hour, s.base, s.depth, s.radius, s.tau)
+            target = (hour, base, depth, radius, 1.5*path/radius)
+            require(s.mode == mode and all(abs(x-y)<1.e-8 for x,y in zip(actual, target)), "Wrong column")
+        require(abs(current.beam-original.beam) < .01*clear.beam, "Fill changed direct light")
+        yield (current.direct+current.diffuse, original.total/clear.total, current.total/clear.total)
 
 
 def compare(data, holdout):
@@ -84,5 +109,10 @@ def report(data, holdout):
 if __name__ == "__main__":
     log = (Path(sys.argv[1]) / "editor.log").read_text(encoding="utf-8", errors="replace")
     check_renderer(log, sys.argv[2])
-    holdout = "--holdout" in sys.argv[3:]
-    report(read(log, holdout), holdout)
+    if "--columns" in sys.argv[3:]:
+        lines = (Path(sys.argv[1]) / "columns.txt").read_text(encoding="ascii").splitlines()
+        values = [tuple(map(float, line.split())) for line in lines]
+        print("Measured", len(list(columns(log, values))), "complete profiles")
+    else:
+        holdout = "--holdout" in sys.argv[3:]
+        report(read(log, holdout), holdout)
