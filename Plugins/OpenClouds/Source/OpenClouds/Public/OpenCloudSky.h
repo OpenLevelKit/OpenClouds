@@ -79,7 +79,8 @@ struct OPENCLOUDS_API FOpenCloudsForecast
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Optics")
     FOpenCloudsLiquid Liquid;
 
-    OpenClouds::Settings Settings() const;
+    /** Resolve optional fog observations at the same time passed to Evaluate. */
+    OpenClouds::Settings Settings(double Seconds = 0) const;
 };
 
 USTRUCT(BlueprintType)

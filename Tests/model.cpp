@@ -104,6 +104,32 @@ void SunAndClock()
     }
 }
 
+void FogTrack()
+{
+    LiquidSettings s;
+    s.surfaceFog = true;
+    const double track[] = {100, 200, 80};
+    auto range = [&](double t, int n=3) {
+        auto c = s;
+        c.fogGramsM3 = s.FogMassAt(t,track,n,60);
+        assert(c.Valid());
+        return LiquidColumn::From(c,false).At(2).OpticalRangeMetres();
+    };
+    assert(Near(range(30,1),100.) && Near(range(0),100.) && Near(range(60),200.));
+    assert(Near(range(120),80.) && Near(range(2.e8),80.) && Near(range(30),400./3));
+    s.fogRadiusMicrons = 14;
+    assert(Near(range(30),400./3));
+    assert(s.FogMassAt(0,nullptr,0,0)==s.fogGramsM3);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (double bad : {0., -1., 4., 100001., nan, std::numeric_limits<double>::infinity()})
+    {
+        const double invalid[] = {200, bad};
+        assert(s.FogMassAt(0,invalid,2,60)<0);
+    }
+    assert(s.FogMassAt(nan,track,3,60)<0 && s.FogMassAt(0,track,3,0)<0);
+    assert(s.FogMassAt(0,track,257,60)<0 && s.FogMassAt(0,nullptr,1,60)<0);
+}
+
 void MovingFog()
 {
     Settings s;
@@ -312,6 +338,7 @@ int main()
     Scattering();
     Optics();
     MovingFog();
+    FogTrack();
     Front();
     ProfilesAndInvalidInputs();
     std::cout << "Passed liquid optics, periodic texture, forecast, solar clock, local rain, replay and invalid input tests.\n";

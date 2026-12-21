@@ -57,6 +57,17 @@ bool FOpenCloudsOpticsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Direct attenuation"),Path.bSurfaceFog && FMath::IsNearlyEqual(Path.DirectTransmission,0.05,1.e-8));
     TestEqual(TEXT("Zero length is clear"),Sky->SampleLiquidPath(Low,Low).DirectTransmission,1.);
     TestEqual(TEXT("Read-only"),Sky->WeatherSeconds,70.);
+    Input.Liquid.FogRangesMetres = {100,200};
+    TestTrue(TEXT("Fog track"),Sky->SetForecast(Input,70));
+    TestTrue(TEXT("Hold the end"),FMath::IsNearlyEqual(Sky->SampleWeather(Low).LiquidOpticalRangeMetres,200.));
+    FOpenCloudsSample Half;
+    TestTrue(TEXT("Seek back"),Sky->SampleAt(30,Low,1,Half));
+    TestTrue(TEXT("Interpolate extinction"),FMath::IsNearlyEqual(Half.LiquidOpticalRangeMetres,400./3));
+    TestTrue(TEXT("Read-only path"),FMath::IsNearlyEqual(
+        Sky->SampleLiquidPath(Low,Low+FVector(20000,0,0)).DirectTransmission,0.05,1.e-8));
+    Input.Liquid.FogRangesMetres.Add(1);
+    TestFalse(TEXT("Reject an impossible future range"),Sky->SetForecast(Input,0));
+    Input.Liquid.FogRangesMetres.Reset();
     Input.Liquid.FogRadiusMicrons=0;
     TestFalse(TEXT("Invalid radius"),Sky->SetForecast(Input));
     TestFalse(TEXT("Bad optical query"),AOpenCloudSky::EvaluateLiquidPath(Input,Sea,Sea,High).bValid);

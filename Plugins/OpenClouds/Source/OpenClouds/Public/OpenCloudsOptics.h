@@ -33,6 +33,26 @@ struct LiquidSettings
     // Radius zero is unbounded. A local bank follows a fraction of the wind.
     double bankRadius = 0, bankX = 0, bankY = 0, bankWind = 0;
 
+    // Empty uses the authored mass. Otherwise use 5% optical ranges at uniform
+    // time steps. Interpolate extinction, so the implied liquid mass is linear.
+    // A negative result rejects the entire forecast through Valid(), even if a
+    // bad key would only be sampled much later.
+    double FogMassAt(double seconds, const double* ranges, int count, double stepSeconds) const
+    {
+        if (count==0) return fogGramsM3;
+        if (!ranges || count<1 || count>256 || !(stepSeconds>=1 && stepSeconds<=86400) ||
+            !(seconds>=0 && std::isfinite(seconds)) || !(fogRadiusMicrons>=3 && fogRadiusMicrons<=30))
+            return -1;
+        const double factor = LogTwenty/LiquidExtinction(1,fogRadiusMicrons);
+        for (int i=0; i<count; ++i)
+            if (!(ranges[i]>=factor/0.5 && ranges[i]<=100000)) return -1;
+        const double t = std::min(seconds/stepSeconds,double(count-1));
+        const int i = int(t);
+        const double a = factor/ranges[i];
+        if (i==count-1) return a;
+        return a + (factor/ranges[i+1]-a)*(t-i);
+    }
+
     bool Valid() const
     {
         return baseMetres >= 0 && baseMetres <= 6000 && depthMetres >= 50 && depthMetres <= 3000 &&

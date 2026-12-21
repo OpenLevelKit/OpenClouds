@@ -29,7 +29,7 @@ UMaterialInstanceDynamic* Instance(AActor* Owner, const TCHAR* Path)
 FVector VectorOf(const OpenClouds::Direction& V) { return FVector(V.x,V.y,V.z); }
 }
 
-OpenClouds::Settings FOpenCloudsForecast::Settings() const
+OpenClouds::Settings FOpenCloudsForecast::Settings(double Seconds) const
 {
     OpenClouds::Settings S;
     S.sky = static_cast<OpenClouds::Preset>(Preset);
@@ -50,7 +50,7 @@ OpenClouds::Settings FOpenCloudsForecast::Settings() const
     S.radiusKm = CellRadiusKm;
     S.duration = StormSeconds;
     S.lightning = bLightning;
-    S.liquid = Liquid.Settings();
+    S.liquid = Liquid.Settings(Seconds);
     return S;
 }
 
@@ -152,13 +152,13 @@ bool AOpenCloudSky::TraceRoof(FVector PositionCm, FVector DropVelocity, AActor* 
 bool AOpenCloudSky::IsRainSheltered(FVector WorldPositionCm, AActor* IgnoreActor) const
 {
     OpenClouds::Frame F;
-    return OpenClouds::Evaluate(Forecast.Settings(),WeatherSeconds,F) &&
+    return OpenClouds::Evaluate(Forecast.Settings(WeatherSeconds),WeatherSeconds,F) &&
         TraceRoof(WorldPositionCm,VectorOf(F.DropVelocity()),IgnoreActor);
 }
 
 bool AOpenCloudSky::SetForecast(const FOpenCloudsForecast& NewForecast, double Seconds)
 {
-    if (!OpenClouds::Valid(NewForecast.Settings()) || !(Seconds >= 0 && Seconds <= OpenClouds::MaxSeconds))
+    if (!OpenClouds::Valid(NewForecast.Settings(Seconds)) || !(Seconds >= 0 && Seconds <= OpenClouds::MaxSeconds))
         return false;
     Forecast = NewForecast;
     return Seek(Seconds);
@@ -211,8 +211,9 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
                                      FVector WorldPositionCm, double Exposure, FOpenCloudsSample& Sample)
 {
     OpenClouds::Frame F;
+    const auto Settings = Input.Settings(Seconds);
     if (OriginCm.ContainsNaN() || WorldPositionCm.ContainsNaN() || !(Exposure >= 0 && Exposure <= 1) ||
-        !OpenClouds::Evaluate(Input.Settings(),Seconds,F)) return false;
+        !OpenClouds::Evaluate(Settings,Seconds,F)) return false;
     const FVector P = (WorldPositionCm-OriginCm)*1.e-5;
     Sample.Preset = Input.Preset;
     Sample.SolarHour = F.hour;
@@ -234,7 +235,7 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
     Sample.LiquidExtinctionPerMetre = Liquid.extinctionPerM;
     Sample.LiquidOpticalRangeMetres = Liquid.OpticalRangeMetres();
     Sample.LiquidSunTransmission = F.liquid.SunTransmission(M,{F.sun.x,F.sun.y,F.sun.z});
-    const auto Light = F.liquid.ColumnLight(Input.Liquid.Settings(),F.sun.z,M.x,M.y);
+    const auto Light = F.liquid.ColumnLight(Settings.liquid,F.sun.z,M.x,M.y);
     Sample.ColumnReflected = Light.reflected;
     Sample.ColumnDirect = Light.direct;
     Sample.ColumnDiffuse = Light.diffuse;
@@ -246,7 +247,7 @@ FOpenCloudsPath AOpenCloudSky::EvaluateLiquidPath(const FOpenCloudsForecast& Inp
 {
     OpenClouds::Frame F;
     if (OriginCm.ContainsNaN() || StartCm.ContainsNaN() || EndCm.ContainsNaN() ||
-        !OpenClouds::Evaluate(Input.Settings(),Seconds,F)) return {};
+        !OpenClouds::Evaluate(Input.Settings(Seconds),Seconds,F)) return {};
     const double Distance = FVector::Distance(StartCm,EndCm)*0.01;
     const FVector A = (StartCm-OriginCm)*0.01, B = (EndCm-OriginCm)*0.01;
     if (!FMath::IsFinite(Distance) || A.ContainsNaN() || B.ContainsNaN()) return {};

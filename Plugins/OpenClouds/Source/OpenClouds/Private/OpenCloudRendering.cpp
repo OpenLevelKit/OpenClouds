@@ -41,7 +41,7 @@ void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
 void AOpenCloudSky::UpdateWeather()
 {
     if (!IsWeatherReady()) return;
-    const auto S = Forecast.Settings();
+    const auto S = Forecast.Settings(WeatherSeconds);
     OpenClouds::Frame F;
     if (!OpenClouds::Evaluate(S,WeatherSeconds,F)) return;
     const FVector Eye = Observer();

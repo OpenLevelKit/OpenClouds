@@ -42,11 +42,22 @@ struct OPENCLOUDS_API FOpenCloudsLiquid
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog", meta=(ClampMin="0",ClampMax="1"))
     double FogWindFraction = 0;
 
-    OpenClouds::LiquidSettings Settings() const
+    /** Optional 5% optical ranges at the centre and base of the fog, in metres.
+     * One entry holds a constant range. Up to 256 samples override fog mass
+     * and interpolate extinction. Empty uses FogGramsPerCubicMetre. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog")
+    TArray<double> FogRangesMetres;
+    /** Spacing between entries in weather seconds. The last reading holds. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fog", meta=(ClampMin="1",ClampMax="86400"))
+    double FogSampleSeconds = 60;
+
+    OpenClouds::LiquidSettings Settings(double Seconds) const
     {
-        return {BaseMetres, DepthMetres, PathGramsPerSquareMetre, EffectiveRadiusMicrons,
+        OpenClouds::LiquidSettings Result{BaseMetres, DepthMetres, PathGramsPerSquareMetre, EffectiveRadiusMicrons,
                 Relief, bSurfaceFog, FogGramsPerCubicMetre, FogRadiusMicrons, FogDepthMetres,
                 FogBankRadiusMetres, FogBankCentreMetres.X, FogBankCentreMetres.Y, FogWindFraction};
+        Result.fogGramsM3 = Result.FogMassAt(Seconds, FogRangesMetres.GetData(), FogRangesMetres.Num(), FogSampleSeconds);
+        return Result;
     }
 };
 
