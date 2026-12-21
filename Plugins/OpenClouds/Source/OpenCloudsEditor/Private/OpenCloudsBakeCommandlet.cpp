@@ -19,9 +19,9 @@ T* MakeTexture(const TCHAR* Folder, const TCHAR* Name)
     return Texture;
 }
 
-bool WriteTexture(UTexture* Texture)
+bool WriteTexture(UTexture* Texture, TextureCompressionSettings Format)
 {
-    Texture->CompressionSettings = TC_EditorIcon;
+    Texture->CompressionSettings = Format;
     Texture->SRGB = false;
     Texture->NeverStream = true;
     Texture->MipGenSettings = TMGS_SimpleAverage;
@@ -54,14 +54,16 @@ int32 UOpenCloudsBakeCommandlet::Main(const FString& Params)
     for (int32 X=0; X<VolumeSize; ++X)
         Pixels[X+VolumeSize*(Y+Z*VolumeSize)] = Shape({(X+13.5)/VolumeSize,(Y+0.5)/VolumeSize,(Z+0.5)/VolumeSize});
     Volume->Source.Init(VolumeSize,VolumeSize,VolumeSize,1,TSF_BGRA8,reinterpret_cast<const uint8*>(Pixels.GetData()));
-    if (!WriteTexture(Volume)) return 1;
+    if (!WriteTexture(Volume, TC_EditorIcon)) return 1;
     Pixels.SetNumUninitialized(MapSize*MapSize);
     for (int32 Y=0; Y<MapSize; ++Y)
     for (int32 X=0; X<MapSize; ++X)
         Pixels[X+Y*MapSize] = Weather({(X+0.5)/MapSize,(Y+0.5)/MapSize,0.346});
     auto* Map = MakeTexture<UTexture2D>(TEXT("/OpenClouds/Sky/"),TEXT("T_Weather"));
     Map->Source.Init(MapSize,MapSize,1,1,TSF_BGRA8,reinterpret_cast<const uint8*>(Pixels.GetData()));
-    if (!WriteTexture(Map)) return 1;
+    // Four independent linear fields. Keep all channels and use a quarter
+    // of the RGBA8 memory on platforms with BC7 support.
+    if (!WriteTexture(Map, TC_BC7)) return 1;
     UE_LOG(LogTemp,Display,TEXT("OpenClouds generated a %d^3 shape volume and %d^2 weather basis."),VolumeSize,MapSize);
     return 0;
 }
