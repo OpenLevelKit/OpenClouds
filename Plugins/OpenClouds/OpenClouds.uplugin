@@ -1,9 +1,9 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "0.1.0-dev",
+  "Version": 2,
+  "VersionName": "0.2.0-dev",
   "FriendlyName": "OpenClouds",
-  "Description": "Layer volumetric clouds, preview the solar cycle and sample local rainfall from a repeatable storm.",
+  "Description": "Fly through volumetric clouds, measure fog, simulate daylight and sample local rain.",
   "CreatedBy": "OpenLevelKit",
   "CreatedByURL": "https://openlevelkit.dev/",
   "DocsURL": "https://github.com/OpenLevelKit/OpenClouds",

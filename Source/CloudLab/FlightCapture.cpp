@@ -48,15 +48,17 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
 {
     constexpr int32 Steps = 360;
     const int32 Hold = Sequence ? 8 : 65;
-    const int32 Index = (Frame-1)/Hold;
+    // Accumulate history at the first pose before recording the climb.
+    const int32 StepFrame = Frame - (Sequence ? 56 : 0);
+    const int32 Index = FMath::Max(0,StepFrame-1)/Hold;
     const int32 Count = Sequence ? Steps+1 : UE_ARRAY_COUNT(Views);
     if (Index >= Count)
     {
         if (Frame%Hold==6) FPlatformMisc::RequestExit(false);
         return;
     }
-    const FView Sample = Sequence ? FView{TEXT("Flight"),135.0+57.*Index/Steps,17.6} : Views[Index];
-    if (Frame%Hold==1)
+    const FView Sample = Sequence ? FView{TEXT("Flight"),143.0+49.*Index/Steps,18.15} : Views[Index];
+    if (Frame==1 || (StepFrame>1 && StepFrame%Hold==1))
     {
         if (!Sequence || Index==0)
         {
@@ -74,7 +76,7 @@ void ACloudLabMode::CaptureFlight(bool Sequence)
         else Weather->Seek(Sample.Seconds);
         if (bFlight) FlightView();
     }
-    if (Frame%Hold==0)
+    if (StepFrame>0 && StepFrame%Hold==0)
     {
         const FString Name = Sequence ? FString::Printf(TEXT("Flight%03d"),Index) : FString(Sample.Name);
         const auto Location = Camera->GetActorLocation();

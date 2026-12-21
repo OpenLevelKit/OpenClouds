@@ -40,7 +40,7 @@ def summarize(path, token):
     return median(frame), sorted(frame)[455], median(game), median(render), median(gpu)
 
 
-def profile(editor, project, mode, pairs):
+def profile(editor, project, mode, pairs, suite):
     folder = project.parent / "Saved/Profiling"
     # Installed engines may place CSVs in the per-user engine folder.
     roots = {(folder / "CSV").resolve(),
@@ -48,6 +48,9 @@ def profile(editor, project, mode, pairs):
     # A fixed clock for density and lighting, moving streaks for the rain pair.
     options = {"clear":["-CloudClear"], "cumulus":[], "rain":["-CloudRain"],
                "shelter":["-CloudRain","-CloudShelter"], "tower":["-CloudTower"]}
+    if suite == "liquid":
+        options = {"above":["-CloudFlight"], "inside":["-CloudInterior"],
+                   "fog":["-CloudFog"], "bank":["-CloudFog","-CloudBank"]}
     runs = {key: [] for key in options}
     flags = ["-d3d12","-sm6"]
     if mode != "Balanced":
@@ -68,7 +71,7 @@ def profile(editor, project, mode, pairs):
                 subprocess.run(command, stdout=console, stderr=subprocess.STDOUT, check=True, timeout=360)
             text = log.read_text(encoding="utf-8-sig", errors="replace")
             new = re.findall(r"Writing CSV to file\s*:\s*([^\r\n]+?\.csv)", text)
-            row = re.search(r"Sky study 1920 x 1080 / (\d+) streak budget / ([0-9.]+) mm/h", text)
+            row = re.search(r"Sky study 1920 x 1080 / (\d+) streak budget / ([0-9.]+) mm/h / ([0-9.]+) m / ([0-9.]+) g/m3", text)
             if len(new) != 1 or not row or re.search(r"Error:|Fatal:|Failed to compile Material|Ensure condition", text):
                 raise ValueError("Check capture, resolution, material and weather")
             expected = "projection" if mode == "Projection" else "volume"
@@ -76,6 +79,12 @@ def profile(editor, project, mode, pairs):
             if (f"CloudLab renderer {expected}" not in text or int(row[1]) != budget[mode]
                     or float(row[2]) != (36 if detail == "rain" else 0)):
                 raise ValueError("Incorrect renderer, streak budget or rainfall")
+            if suite == "liquid":
+                height, mass = map(float, row.group(3, 4))
+                expected = {"above":(850, 0), "inside":(390.18, .2446), "fog":(22, .038), "bank":(22, .095)}
+                z, q = expected[detail]
+                if abs(height-z) > .02 or abs(mass-q) > .0002:
+                    raise ValueError("Incorrect liquid column or camera")
             # Installed builds can log an engine-relative path. Only open
             # the exact basename in a known folder and verify the run ID.
             name = Path(new[0]).name
@@ -90,5 +99,7 @@ def profile(editor, project, mode, pairs):
 
 
 if __name__ == "__main__":
-    editor, project, mode, pairs = sys.argv[1:]
-    profile(Path(editor), Path(project), mode, int(pairs))
+    editor, project, mode, pairs, *arg = sys.argv[1:]
+    if arg and arg not in (["liquid"], ["weather"]):
+        raise ValueError("Expected liquid or weather")
+    profile(Path(editor), Path(project), mode, int(pairs), arg[0] if arg else "weather")

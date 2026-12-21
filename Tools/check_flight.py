@@ -22,7 +22,7 @@ def read_samples(text, sequence=False):
         t, height, lwc, distance = map(float, (time, z, liquid, mor))
         ground = name.startswith(("Bank", "Fog"))
         if sequence:
-            exact_time = 135 + 57*i/360
+            exact_time = 143 + 49*i/360
             require(abs(t - exact_time) < .0006, "Out-of-order flight sample")
             t = exact_time
         altitude = 22 if ground else 460 + 390*cos(2*pi*t/192)

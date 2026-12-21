@@ -141,14 +141,18 @@ void ACloudLabMode::Setup(APlayerController* Player)
     if (!GIsEditor && Flag(TEXT("CloudStudy")))
     {
         bOverlay = false;
+        if (Flag(TEXT("CloudInterior"))) Select(Preset::MarineLayer,53.5,16.6,false,true);
+        if (Flag(TEXT("CloudBank"))) SelectBank(750);
         Weather->SetRate(0);
         if (Flag(TEXT("CloudShelter"))) Weather->ObserverExposure = 0;
         if (Flag(TEXT("CloudEconomy"))) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality::Economy);
         if (Flag(TEXT("CloudHigh"))) Weather->SetRenderer(Weather->Renderer,EOpenCloudsQuality::High);
         int32 Width, Height;
         Player->GetViewportSize(Width,Height);
-        UE_LOG(LogTemp,Display,TEXT("Sky study %d x %d / %d streak budget / %.1f mm/h"),Width,Height,
-            Weather->GetStreakBudget(),Weather->SampleWeather(Camera->GetActorLocation(),Weather->ObserverExposure).RainMmPerHour);
+        const auto Sample = Weather->SampleWeather(Camera->GetActorLocation(),Weather->ObserverExposure);
+        UE_LOG(LogTemp,Display,TEXT("Sky study %d x %d / %d streak budget / %.1f mm/h / %.3f m / %.4f g/m3"),
+            Width,Height,Weather->GetStreakBudget(),Sample.RainMmPerHour,Camera->GetActorLocation().Z*.01,
+            Sample.LiquidGramsPerCubicMetre);
     }
 #endif
 }

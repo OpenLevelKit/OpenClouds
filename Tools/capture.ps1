@@ -7,6 +7,7 @@ param(
     [switch]$Split,
     [switch]$Flight,
     [switch]$FlightSequence,
+    [switch]$CloseUp,
     [string]$EngineRoot=$env:UE_59_ROOT
 )
 $ErrorActionPreference='Stop'
@@ -45,6 +46,11 @@ if ($Flight -or $FlightSequence) {
     $Validator='check_flight.py'
     if ($FlightSequence) { $Render+='-CloudFlySequence'; $Checks+='--sequence' }
     else { $Render+='-CloudFlightViews' }
+}
+if ($CloseUp) {
+    if ($Mode -ne 'Volume' -or !($Flight -or $FlightSequence)) { throw 'CloseUp requires native flight views.' }
+    # Opt in only in this offscreen process. The plugin never changes global sampling.
+    $Render+='-ExecCmds=r.VolumetricRenderTarget.Mode 1,r.VolumetricCloud.DistanceToSampleMaxCount 2,r.VolumetricCloud.SampleMinCount 8'
 }
 Write-Output "Private capture $Run"
 & "$Root/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $File -game -windowed -ForceRes -ResX=1920 -ResY=1080 `
