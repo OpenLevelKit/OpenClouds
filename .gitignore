@@ -24,5 +24,3 @@ __pycache__/
 .venv/
 /build/
 /out/
-# The test host relies on native input. Do not track editor defaults.
-/Config/DefaultInput.ini

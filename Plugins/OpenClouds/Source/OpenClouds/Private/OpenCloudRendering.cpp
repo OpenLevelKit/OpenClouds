@@ -1,0 +1,149 @@
+#include "OpenCloudSky.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+FLinearColor Four(double X, double Y, double Z = 0, double W = 0)
+{
+    return FLinearColor(float(X),float(Y),float(Z),float(W));
+}
+
+double Wrap(double X) { return X-std::floor(X); }
+
+double SeedShift(int Seed)
+{
+    uint32 H = uint32(Seed)*747796405u + 2891336453u;
+    H = ((H>>((H>>28u)+4u))^H)*277803737u;
+    return double((H>>22u)^H)/4294967296.0;
+}
+}
+
+void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
+{
+    if (!bManageSunAndSkyLight) return;
+    const FVector ToSun(F.sun.x,F.sun.y,F.sun.z);
+    Sun->SetWorldRotation((-ToSun).Rotation());
+    Moon->SetWorldRotation(ToSun.Rotation());
+    const double Elevation = OpenClouds::Ease(-0.065,0.10,F.sun.z);
+    const double Night = 1-F.daylight;
+    const double LowSun = F.twilight;
+    Sun->SetIntensity(float(6.9*Elevation*(1-0.57*Shade)+F.flash*1.3));
+    Sun->SetLightColor(Four(1,0.91-0.32*LowSun,0.77-0.48*LowSun,1));
+    Moon->SetIntensity(float(0.26*Night*(1-0.72*Shade)));
+    Moon->SetLightColor(FLinearColor(0.48f,0.64f,1.f));
+    SkyLight->SetIntensity(float(AmbientScale*(bNative && !ReflectionSource ? 1.6 : 1.17)*
+        (0.23+0.77*F.daylight)*(1-0.59*Shade)));
+    SkyLight->SetLightColor(Four(1-0.5*Night,1-0.32*Night-0.21*LowSun,1-0.37*LowSun,1));
+}
+
+void AOpenCloudSky::UpdateWeather()
+{
+    if (!IsWeatherReady()) return;
+    const auto S = Forecast.Settings();
+    OpenClouds::Frame F;
+    if (!OpenClouds::Evaluate(S,WeatherSeconds,F)) return;
+    const FVector Eye = Observer();
+    const FVector Origin = GetActorLocation()*1.e-5;
+    const FVector ViewKm = Eye*1.e-5-Origin;
+    const double Shade = F.CloudShade(ViewKm.X,ViewKm.Y);
+    UpdateLight(F,Shade);
+    SkyMaterial->SetVectorParameterValue(TEXT("Sun"),Four(F.sun.x,F.sun.y,F.sun.z,F.daylight));
+    SkyMaterial->SetVectorParameterValue(TEXT("Sky"),Four(F.twilight,Shade,F.hour*15*OpenClouds::Radians));
+    auto* M = bNative ? VolumeMaterial.Get() : SkyMaterial.Get();
+    const auto& D = F.deck;
+    if (bNative)
+    {
+        // Keep the bounding shell stationary during the full life cycle. Changing
+        // the component bounds recreates a render proxy and disrupts temporal history.
+        const double Base = (F.local || F.peak>0) ? 0.045 : D.baseKm;
+        const double Top = F.local ? 1.26*S.altitudeScale + 11.50*S.depthScale : D.baseKm+D.depthKm;
+        const float Span = float(FMath::Max(Top,F.veil>0 ? 8.7 : 0.)-Base);
+        if (Clouds->LayerBottomAltitude != float(Base)) Clouds->SetLayerBottomAltitude(float(Base));
+        if (Clouds->LayerHeight != Span) Clouds->SetLayerHeight(Span);
+        Clouds->SetVisibility(D.cover>0 || F.veil>0 || F.peak>0);
+        M->SetVectorParameterValue(TEXT("Origin"),Four(Origin.X,Origin.Y,Origin.Z));
+    }
+    else M->SetVectorParameterValue(TEXT("Observer"),Four(ViewKm.X,ViewKm.Y,ViewKm.Z));
+
+    const double Shift = SeedShift(S.seed);
+    const double Km = F.seconds*0.001;
+    const double Ice = F.seconds*S.speed*(1+0.72*S.windShear)/60000;
+    const double Angle = S.heading*OpenClouds::Radians;
+    M->SetVectorParameterValue(TEXT("Deck"),Four(D.baseKm,D.depthKm,D.scaleKm,D.cover));
+    M->SetVectorParameterValue(TEXT("Optics"),Four(D.extinction,D.puff,D.fibre,F.veil));
+    M->SetVectorParameterValue(TEXT("Shape"),Four(F.core,F.anvil,S.windShear,F.flash));
+    M->SetVectorParameterValue(TEXT("Wind"),Four(std::cos(Angle),std::sin(Angle)));
+    M->SetVectorParameterValue(TEXT("Cell"),Four(F.cellX,F.cellY,1/F.radius));
+    M->SetVectorParameterValue(TEXT("Precip"),Four(FMath::Min(1.0,F.peak/32),F.local?1:0));
+    M->SetVectorParameterValue(TEXT("Drift"),Four(Wrap(F.wind.x*Km/D.scaleKm+Shift),
+        Wrap(F.wind.y*Km/D.scaleKm+Shift*3.7),Wrap(Ice+Shift*2.5),Wrap(Ice*0.14+Shift*0.74)));
+    // Detail evolves independently. All UVs wrap at integer periods to preserve precision.
+    M->SetVectorParameterValue(TEXT("Flow"),Four(Wrap(Km*0.079+Shift),Wrap(Km*0.143),
+        Wrap(Km*(0.154+0.27*F.core))));
+    UpdateStreaks(F,Eye);
+}
+
+int32 AOpenCloudSky::GetStreakBudget() const
+{
+    if (Quality==EOpenCloudsQuality::Economy) return 1024;
+    if (!bNative) return 2048;
+    return Quality==EOpenCloudsQuality::High ? 8192 : 4096;
+}
+
+void AOpenCloudSky::BuildStreaks()
+{
+    const int32 Count = GetStreakBudget();
+    if (BuiltDrops==Count) return;
+    TArray<FVector> Points;
+    TArray<int32> Indices;
+    TArray<FVector2D> Tex;
+    TArray<FColor> Seeds;
+    Points.Reserve(4*Count);
+    Tex.Reserve(4*Count);
+    Indices.Reserve(6*Count);
+    Seeds.Reserve(4*Count);
+    FRandomStream Rng(40861);
+    for (int32 I=0; I<Count; ++I)
+    {
+        const int32 Start = Points.Num();
+        const uint32 Bits = Rng.GetUnsignedInt();
+        const FColor Seed(uint8(Bits>>24),uint8(Bits>>16),uint8(Bits>>8),uint8(Bits));
+        for (int32 J=0; J<4; ++J)
+        {
+            const double U = J&1, V = J>>1;
+            Points.Emplace(U-0.5,0,V-0.5);
+            Tex.Emplace(U,V);
+            Seeds.Add(Seed);
+        }
+        Indices.Append({Start,Start+2,Start+1,Start+1,Start+2,Start+3});
+    }
+    Streaks->CreateMeshSection(0,Points,Indices,{},Tex,Seeds,{},false);
+    BuiltDrops = Count;
+}
+
+void AOpenCloudSky::UpdateStreaks(const OpenClouds::Frame& F, const FVector& Eye)
+{
+    const FVector Local = (Eye-GetActorLocation())*1.e-5;
+    const double Below = 1-OpenClouds::Ease(0.87,1.0,Local.Z/F.deck.baseKm);
+    const double Amount = F.RainAt(Local.X,Local.Y,ObserverExposure)*Below;
+    Streaks->SetVisibility(Amount>0.01);
+    if (Amount<=0.01) return;
+    BuildStreaks();
+    Streaks->SetWorldLocation(Eye);
+    const double Intensity = std::sqrt(OpenClouds::Saturate(Amount/38));
+    const double Box = bNative ? 2220 : 1620;
+    const FVector Speed(0.34*F.wind.x,0.34*F.wind.y,-8.1);
+    const FVector Shift = (Speed*(100*DropSeconds)-Eye)/Box;
+    RainMaterial->SetVectorParameterValue(TEXT("Travel"),Four(Wrap(Shift.X),Wrap(Shift.Y),Wrap(Shift.Z)));
+    RainMaterial->SetVectorParameterValue(TEXT("Box"),Four(Box,Box,Box));
+    RainMaterial->SetVectorParameterValue(TEXT("Drizzle"),Four(Speed.X,Speed.Y,Speed.Z,Intensity));
+    const double Brightness = 0.16+F.daylight*0.74+F.flash;
+    RainMaterial->SetVectorParameterValue(TEXT("Tint"),Four(0.53*Brightness,0.69*Brightness,
+        0.86*Brightness,0.12+0.19*Intensity));
+}

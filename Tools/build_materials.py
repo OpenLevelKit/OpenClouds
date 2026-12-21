@@ -1,0 +1,158 @@
+"""Author OpenClouds materials with the UE 5.9 editor Python commandlet."""
+from pathlib import Path
+import unreal as u
+
+assets = u.EditorAssetLibrary
+edit = u.MaterialEditingLibrary
+tools = u.AssetToolsHelpers.get_asset_tools()
+prop = u.MaterialProperty
+unlit = u.MaterialShadingModel.MSM_UNLIT
+root = Path(__file__).resolve().parent / 'Shading'
+registry = u.AssetRegistryHelpers.get_asset_registry()
+registry.scan_paths_synchronous(['/OpenClouds'], force_rescan=True)
+
+
+def source(name):
+    code = (root / (name + '.hlsl')).read_text(encoding='utf-8')
+    for block in ('Coverage', 'Cirrus', 'Celestial', 'Storm'):
+        marker = '// @' + block
+        if marker in code:
+            code = code.replace(marker, source(block))
+    return code
+
+
+def wire(a, b, pin='', output=''):
+    if not edit.connect_material_expressions(a, output, b, pin):
+        raise RuntimeError(f'Cannot wire {a.get_name()} {output} to {b.get_name()} {pin}')
+    return b
+
+
+class Graph:
+    def __init__(self, name, **settings):
+        folder, label = (name if name.startswith('/') else '/OpenClouds/' + name).rsplit('/', 1)
+        path = folder + '/' + label
+        self.mat = (assets.load_asset(path) if assets.does_asset_exist(path) else
+                    tools.create_asset(label, folder, u.Material, u.MaterialFactoryNew()))
+        edit.delete_all_material_expressions(self.mat)
+        self.mat.set_editor_properties(dict(float_precision_mode=u.MaterialFloatPrecisionMode.MFPM_FULL,
+                                            **settings))
+        self.y = 0
+
+    def node(self, kind, **settings):
+        expr = edit.create_material_expression(self.mat, getattr(u, 'MaterialExpression' + kind), -800, self.y)
+        self.y += 185
+        if settings:
+            expr.set_editor_properties(settings)
+        return expr
+
+    def vec(self, key, *default):
+        rgb = self.node('VectorParameter', parameter_name=key, default_value=u.LinearColor(*default))
+        return wire(rgb, wire(rgb, self.node('AppendVector'), 'A'), 'B', 'A')
+
+    def texture(self, name, path):
+        tex = u.load_asset('/OpenClouds/' + path + '.' + path.split('/')[-1])
+        if not tex:
+            raise RuntimeError('Missing texture ' + path)
+        return self.node('TextureObjectParameter', parameter_name=name, texture=tex,
+                         sampler_type=u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+
+    def shader(self, title, code, size=3, **inputs):
+        names = []
+        for name in inputs:
+            item = u.CustomInput()
+            item.set_editor_property('input_name', name)
+            names.append(item)
+        output = getattr(u.CustomMaterialOutputType, 'CMOT_FLOAT' + str(size))
+        expr = self.node('Custom', description=title, code=code, inputs=names, output_type=output)
+        for key, value in inputs.items():
+            if isinstance(value, tuple):
+                wire(value[0], expr, key, value[1])
+            else:
+                wire(value, expr, key)
+        return expr
+
+    def save(self, *connections):
+        for node, slot in connections:
+            if not edit.connect_material_property(node, '', slot):
+                raise RuntimeError(str(slot))
+        edit.layout_material_expressions(self.mat)
+        edit.recompile_material(self.mat)
+        if not assets.save_loaded_asset(self.mat, False):
+            raise RuntimeError(self.mat.get_name())
+        u.log('OpenClouds saved ' + self.mat.get_name())
+
+
+def weather(g):
+    return dict(Deck=g.vec('Deck',1.17,2.18,27,0.43), Optics=g.vec('Optics',1.4,0.97,0,0.22),
+                Drift=g.vec('Drift',0,0,0,0), Flow=g.vec('Flow',0,0,0,0), Shape=g.vec('Shape',0,0,0.7,0),
+                Cell=g.vec('Cell',0,0,0.22,0), Wind=g.vec('Wind',1,0,0,0), Precip=g.vec('Precip',0,0,0,0))
+
+
+def volume(economy=False):
+    g = Graph('Native/M_CloudBeer' if economy else 'Native/M_CloudVolume', material_domain=u.MaterialDomain.MD_VOLUME,
+              blend_mode=u.BlendMode.BLEND_ADDITIVE,used_with_volumetric_cloud=True)
+    channels = weather(g)
+    height = (g.node('CloudSampleAttribute'),'Altitude')
+    density = g.shader('Layered extinction per metre',source('Volume'),HeightCm=height,
+        WorldCm=g.node('WorldPosition'),Origin=g.vec('Origin',0,0,0,0),**channels,
+        Field=g.texture('Field','Sky/T_Weather'),VolumeTex=g.texture('VolumeTex','Native/T_Vapour'))
+    bound = g.shader('Empty altitude bands',source('Conservative'),HeightCm=height,
+                     **{key:channels[key] for key in ('Deck','Optics','Precip')})
+    lighting = g.node('VolumetricAdvancedMaterialOutput', gray_scale_material=True,
+                      ray_march_volume_shadow=not economy, multi_scattering_approximation_octave_count=1,
+                      const_multi_scattering_contribution=0.72,const_multi_scattering_occlusion=0.34,
+                      const_multi_scattering_eccentricity=0.43,const_phase_g=-0.58,
+                      const_phase_g2=0.19,const_phase_blend=0.25)
+    wire(bound, lighting, 'ConservativeDensity')
+    emission = g.shader('In-cloud radiance','return Extinction * Shape.w * 1.8;',Extinction=density,
+                        Shape=channels['Shape'])
+    g.save((g.node('Constant3Vector',constant=u.LinearColor(0.995,0.995,0.995,1)),prop.MP_BASE_COLOR),
+           (density,prop.MP_SUBSURFACE_COLOR),(emission,prop.MP_EMISSIVE_COLOR))
+
+
+def skydome(portable):
+    g = Graph('Sky/M_SkyProjection' if portable else 'Native/M_Starfield', shading_model=unlit,
+              is_sky=True,two_sided=True,cast_ray_traced_shadows=False)
+    inputs = dict(ToEye=g.node('CameraVectorWS'),Field=g.texture('Field','Sky/T_Weather'),
+                  Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1))
+    if portable:
+        inputs.update(weather(g),Observer=g.vec('Observer',0,0,0,0))
+        sky = g.shader('Projected moving sky',source('Portable'),**inputs)
+    else:
+        sky = g.shader('Atmosphere and lunar sky',source('Celestial') + """
+float arc = length(viewDir-towards);
+float solarDisc = (1-smoothstep(0.011,0.0125,arc))*Sun.w;
+float haze = exp(-arc*9.5)*0.13*Sun.w;
+float3 warmth = lerp(float3(1,0.92,0.75),float3(1,0.46,0.15),Sky.x);
+return Air.rgb + nightLights + evening * float3(0.0018,0.004,0.012) + warmth*(solarDisc*8+haze);
+""",Air=g.node('SkyAtmosphereViewLuminance'),**inputs)
+    g.save((sky,prop.MP_EMISSIVE_COLOR))
+
+
+def shower():
+    g = Graph('Sky/M_Rain',shading_model=unlit,two_sided=True,enable_responsive_aa=True,
+              cast_ray_traced_shadows=False,blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
+    rgb = g.node('VertexColor')
+    common = dict(Seed=wire(rgb,wire(rgb,g.node('AppendVector'),'A'),'B','A'),UV=g.node('TextureCoordinate'))
+    tint = g.vec('Tint',0.48,0.58,0.68,0.2)
+    position = g.shader('Wrap streaks at the observer',source('RainPosition'),**common,
+                        Travel=g.vec('Travel',0,0,0,0),Box=g.vec('Box',2600,2600,2600,0),
+                        Drizzle=g.vec('Drizzle',0,0,-1,0.9))
+    opacity = g.shader('Soft streak',source('RainOpacity'),1,**common,Tint=tint)
+    g.save((position,prop.MP_WORLD_POSITION_OFFSET),(opacity,prop.MP_OPACITY),
+           (g.shader('Rain light','return Tint.rgb;',Tint=tint),prop.MP_EMISSIVE_COLOR))
+
+
+def terrain():
+    g = Graph('/Game/CloudLab/M_Ridge')
+    colour = g.shader('Speckled slopes',source('Ridge'),WorldCm=g.node('WorldPosition'),
+                      Up=g.node('PixelNormalWS'),Field=g.texture('Field','Sky/T_Weather'))
+    g.save((colour,prop.MP_BASE_COLOR),(g.node('Constant',r=0.81),prop.MP_ROUGHNESS))
+
+
+volume()
+volume(True)
+skydome(False)
+skydome(True)
+shower()
+terrain()

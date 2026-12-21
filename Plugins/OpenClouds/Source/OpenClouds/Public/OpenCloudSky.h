@@ -1,0 +1,193 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "OpenCloudsForecast.h"
+#include "OpenCloudSky.generated.h"
+
+class UDirectionalLightComponent;
+class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
+class USkyAtmosphereComponent;
+class USkyLightComponent;
+class UStaticMeshComponent;
+class UTextureCube;
+class UVolumetricCloudComponent;
+
+UENUM(BlueprintType)
+enum class EOpenCloudsPreset : uint8
+{
+    Clear, Cirrus, Cirrocumulus, Cirrostratus, Altocumulus, Altostratus,
+    Nimbostratus, Stratocumulus, Stratus, Cumulus, Cumulonimbus, StormFront
+};
+
+UENUM(BlueprintType)
+enum class EOpenCloudsRenderer : uint8
+{
+    Automatic, Volume, Projection
+};
+
+UENUM(BlueprintType)
+enum class EOpenCloudsQuality : uint8
+{
+    Economy, Balanced, High
+};
+
+USTRUCT(BlueprintType)
+struct OPENCLOUDS_API FOpenCloudsForecast
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds")
+    EOpenCloudsPreset Preset = EOpenCloudsPreset::Cumulus;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Sun", meta=(ClampMin="0", ClampMax="23.999"))
+    double StartHour = 15.5;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Sun", meta=(ClampMin="0", ClampMax="315576000"))
+    double DaySeconds = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Sun", meta=(ClampMin="-90", ClampMax="90"))
+    double Latitude = 44;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Sun", meta=(ClampMin="1", ClampMax="366"))
+    int32 DayOfYear = 125;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Sun", meta=(ClampMin="-360", ClampMax="360"))
+    double NorthDegrees = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Wind", meta=(ClampMin="0", ClampMax="100"))
+    double WindMetresPerSecond = 8;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Wind", meta=(ClampMin="-360", ClampMax="360"))
+    double HeadingDegrees = 25;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Wind", meta=(ClampMin="-3", ClampMax="3"))
+    double WindShear = 0.7;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Clouds")
+    int32 Seed = 17;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Clouds", meta=(ClampMin="-1", ClampMax="1"))
+    double CoverBias = 0;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Clouds", meta=(ClampMin="0.2", ClampMax="2"))
+    double AltitudeScale = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Clouds", meta=(ClampMin="0.25", ClampMax="2"))
+    double DepthScale = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Clouds", meta=(ClampMin="0", ClampMax="3"))
+    double HighCoverScale = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="0", ClampMax="5"))
+    double RainScale = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="0.25", ClampMax="100"))
+    double CellRadiusKm = 4.6;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="1", ClampMax="315576000"))
+    double StormSeconds = 1800;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain")
+    bool bLightning = false;
+
+    OpenClouds::Settings Settings() const;
+};
+
+USTRUCT(BlueprintType)
+struct OPENCLOUDS_API FOpenCloudsSample
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") EOpenCloudsPreset Preset = EOpenCloudsPreset::Clear;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double SolarHour = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") FVector SunDirection = FVector::UpVector;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") FVector WindMetresPerSecond = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Daylight = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Twilight = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double CloudBaseKm = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double CloudTopKm = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Coverage = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Anvil = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double CloudShade = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double RainMmPerHour = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") FVector CellCentreCm = FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Lightning = 0;
+};
+
+/** One weather origin with its own atmosphere and light rig. Place at sea level. */
+UCLASS(BlueprintType)
+class OPENCLOUDS_API AOpenCloudSky : public AActor
+{
+    GENERATED_BODY()
+public:
+    AOpenCloudSky();
+    virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+#if WITH_EDITOR
+    virtual void PostEditUndo() override;
+#endif
+    static bool EvaluateWeather(const FOpenCloudsForecast& Input, double Seconds, FVector OriginCm,
+                                FVector PositionCm, double Exposure, FOpenCloudsSample& Sample);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    FOpenCloudsForecast Forecast;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds", meta=(ClampMin="0", ClampMax="315576000"))
+    double WeatherSeconds = 0;
+    /** Weather seconds per real second. Rain streaks keep a separate physical clock. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds", meta=(ClampMin="0", ClampMax="7200"))
+    double Rate = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds")
+    bool bPaused = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
+    EOpenCloudsRenderer Renderer = EOpenCloudsRenderer::Automatic;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
+    EOpenCloudsQuality Quality = EOpenCloudsQuality::Balanced;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
+    bool bCloudShadows = true;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
+    bool bManageSunAndSkyLight = true;
+    /** Optional fixed reflection source. Leave empty for real-time capture on desktop. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
+    TObjectPtr<UTextureCube> ReflectionSource;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering", meta=(ClampMin="0",ClampMax="10"))
+    float AmbientScale = 1.0f;
+    /** Apply to visible streaks at the observer. Pass exposure explicitly for other locations. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="0",ClampMax="1"))
+    float ObserverExposure = 1.0f;
+
+    UFUNCTION(BlueprintCallable, Category="OpenClouds")
+    bool SetForecast(const FOpenCloudsForecast& NewForecast, double Seconds = 0);
+    UFUNCTION(BlueprintCallable, Category="OpenClouds")
+    bool Seek(double Seconds);
+    UFUNCTION(BlueprintCallable, Category="OpenClouds")
+    bool SetRate(double NewRate);
+    UFUNCTION(BlueprintCallable, Category="OpenClouds")
+    bool SetRenderer(EOpenCloudsRenderer Mode, EOpenCloudsQuality Detail);
+    UFUNCTION(BlueprintCallable, Category="OpenClouds")
+    void RefreshSky();
+
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    FOpenCloudsSample SampleWeather(FVector WorldPositionCm, double Exposure = 1) const;
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    bool SampleAt(double Seconds, FVector WorldPositionCm, double Exposure, FOpenCloudsSample& Sample) const;
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    bool UsesVolume() const { return bNative; }
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    bool IsWeatherReady() const;
+    UFUNCTION(BlueprintPure, Category="OpenClouds")
+    int32 GetStreakBudget() const;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UVolumetricCloudComponent> Clouds;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<USkyAtmosphereComponent> Air;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UDirectionalLightComponent> Sun;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UDirectionalLightComponent> Moon;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<USkyLightComponent> SkyLight;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UStaticMeshComponent> SkyDome;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UProceduralMeshComponent> Streaks;
+
+private:
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SkyMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> VolumeMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RainMaterial;
+    double DropSeconds = 0;
+    int32 BuiltDrops = 0;
+    bool bNative = false;
+    FVector Observer() const;
+    void UpdateWeather();
+    void UpdateLight(const OpenClouds::Frame& Frame, double Shade);
+    void UpdateStreaks(const OpenClouds::Frame& Frame, const FVector& Eye);
+    void BuildStreaks();
+};

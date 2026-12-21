@@ -1,0 +1,96 @@
+#include "OpenCloudSky.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Editor.h"
+#include "Engine/World.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+
+namespace
+{
+AOpenCloudSky* SpawnTestSky()
+{
+    auto* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    if (!World) return nullptr;
+    FActorSpawnParameters Params;
+    Params.ObjectFlags = RF_Transient;
+    return World->SpawnActor<AOpenCloudSky>(FVector(96430,-689,2500),FRotator::ZeroRotator,Params);
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsWeatherTest,"OpenClouds.Runtime.Weather",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOpenCloudsWeatherTest::RunTest(const FString& Parameters)
+{
+    auto* Sky = SpawnTestSky();
+    if (!TestNotNull(TEXT("Weather actor"),Sky)) return false;
+    ON_SCOPE_EXIT { Sky->Destroy(); };
+    const FVector Origin = Sky->GetActorLocation();
+    FOpenCloudsForecast Test;
+    for (int32 I=0; I<int32(OpenClouds::Profiles.size()); ++I)
+    {
+        Test.Preset = EOpenCloudsPreset(I);
+        const auto* Name = OpenClouds::Profiles[I].name;
+        TestEqual(TEXT("Reflected profile"),StaticEnum<EOpenCloudsPreset>()->GetNameStringByValue(I),
+            FString(UTF8_TO_TCHAR(Name)));
+        TestTrue(TEXT("Load profile"),Sky->SetForecast(Test,990));
+        const auto State = Sky->SampleWeather(Origin);
+        TestTrue(TEXT("Base and top"),State.CloudTopKm>State.CloudBaseKm);
+        TestTrue(TEXT("Sun direction is normalised"),State.SunDirection.IsNormalized());
+    }
+    TestEqual(TEXT("Core rate"),Sky->SampleWeather(Origin).RainMmPerHour,36.);
+    TestEqual(TEXT("Indoor rate"),Sky->SampleWeather(Origin,0).RainMmPerHour,0.);
+    TestEqual(TEXT("Beyond the shower"),Sky->SampleWeather(Origin+FVector(0,600000,0)).RainMmPerHour,0.);
+    FOpenCloudsSample Later;
+    TestTrue(TEXT("Look ahead"),Sky->SampleAt(1770,Origin,1,Later));
+    TestEqual(TEXT("After the shower"),Later.RainMmPerHour,0.);
+    TestEqual(TEXT("Queries leave time intact"),Sky->WeatherSeconds,990.);
+    TestFalse(TEXT("Reject invalid exposure"),Sky->SampleAt(0,Origin,1.3,Later));
+    Test.CellRadiusKm = 0;
+    TestFalse(TEXT("Invalid settings refused"),Sky->SetForecast(Test,0));
+    TestEqual(TEXT("Preserve last valid settings"),Sky->Forecast.CellRadiusKm,4.6);
+    TestFalse(TEXT("Reject negative seek"),Sky->Seek(-1));
+    TestFalse(TEXT("Reject invalid rate"),Sky->SetRate(-1));
+    TestTrue(TEXT("Rate"),Sky->SetRate(3));
+    Sky->Tick(0.25f);
+    TestEqual(TEXT("Clock advances"),Sky->WeatherSeconds,990.75);
+    Sky->bPaused = true;
+    Sky->Tick(0.5f);
+    TestEqual(TEXT("Clock pauses"),Sky->WeatherSeconds,990.75);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsRenderTest,"OpenClouds.Runtime.Renderers",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOpenCloudsRenderTest::RunTest(const FString& Parameters)
+{
+    auto* Sky = SpawnTestSky();
+    if (!TestNotNull(TEXT("Weather actor"),Sky)) return false;
+    ON_SCOPE_EXIT { Sky->Destroy(); };
+    TestTrue(TEXT("Projection"),Sky->SetRenderer(EOpenCloudsRenderer::Projection,EOpenCloudsQuality::Balanced));
+    TestFalse(TEXT("No volume for projection"),Sky->UsesVolume() || Sky->Clouds->IsVisible());
+    TestEqual(TEXT("Projected streak budget"),Sky->GetStreakBudget(),2048);
+    for (auto Tier : {EOpenCloudsQuality::Economy,EOpenCloudsQuality::Balanced,EOpenCloudsQuality::High})
+    {
+        TestTrue(TEXT("Volume ready"),Sky->SetRenderer(EOpenCloudsRenderer::Volume,Tier));
+        TestTrue(TEXT("Active native renderer"),Sky->UsesVolume() && Sky->Clouds->IsVisible());
+        TestTrue(TEXT("Atmosphere enabled"),Sky->Air->IsVisible());
+        const auto* Cloud = Sky->Clouds->GetMaterial();
+        if (!TestNotNull(TEXT("Volume material"),Cloud)) return false;
+        const auto* Parent = Cloud->GetMaterial();
+        TestTrue(TEXT("Volume domain"),Parent->MaterialDomain==MD_Volume);
+        TestTrue(TEXT("Cloud shader permutation"),Parent->GetUsageByFlag(MATUSAGE_VolumetricCloud));
+        TestTrue(TEXT("Bounded streak field"),Sky->GetStreakBudget()<=8192);
+    }
+    FOpenCloudsForecast Clear;
+    Clear.Preset = EOpenCloudsPreset::Clear;
+    TestTrue(TEXT("Clear preset"),Sky->SetForecast(Clear));
+    TestFalse(TEXT("Skip empty volume"),Sky->Clouds->IsVisible());
+    return true;
+}
+#endif
