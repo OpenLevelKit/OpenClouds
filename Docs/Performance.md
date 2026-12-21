@@ -133,6 +133,8 @@ The shader treats the sum of optical depths from the Sun and the eye as linear i
 
 For the desktop projection at Balanced with default lighting, the comparison flags a mean of 6 or more or any pose reaching 12. These are visual regression limits chosen between the two implementations. Other hardware and changes in reconstruction need visual review.
 
+We repeated both sets with the [horizon correction](Optics.md#see-the-horizon-without-bands). The projection still gave means of 3.70 and 4.09 with worst poses of 8.65 and 7.92. On Windows Mobile Preview the means were 3.72 and 4.17 with worst poses of 8.84 and 8.10. Each comparison uses its own renderer for the reference. This checks how the image changes when we increase the sample count. It cannot predict image quality on a phone.
+
 Run this pair and use the capture folders printed by each command. For the first set, omit `-Holdout` on both runs and `--holdout` in the comparison.
 
 ```powershell
@@ -144,7 +146,7 @@ python Tools/check_grain.py $ordinaryFolder Projection --holdout --reference $de
 
 ### Projected flight cost
 
-We profiled the integrated renderer above in 27 offscreen Unreal 5.9 Development editor sessions on Windows. Each of three passes rotated the quality order for each camera. D3D12 SM6, 1920 × 1080 output, normal screen percentage settings, VSync off. Each of the nine conditions uses three runs, retaining the final 480 of 720 frames per run. Figures are medians of run statistics for the whole scene in milliseconds. Ranges span the three GPU medians.
+We profiled the integrated renderer before the horizon correction in 27 offscreen Unreal 5.9 Development editor sessions on Windows. Each of three passes rotated the quality order for each camera. D3D12 SM6, 1920 × 1080 output, normal screen percentage settings, VSync off. Each of the nine conditions uses three runs, retaining the final 480 of 720 frames per run. Figures are medians of run statistics for the whole scene in milliseconds. Ranges span the three GPU medians.
 
 | Camera | Profile | GPU ms (range) | Frame median | Frame p95 | Frame mean |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -159,6 +161,22 @@ We profiled the integrated renderer above in 27 offscreen Unreal 5.9 Development
 |  | High | 1.049 (1.047–1.060) | 2.078 | 3.614 | 2.316 |
 
 On this desktop the increase from Economy to High was 0.064 to 0.087 ms of GPU time. The order can reverse for wall-clock frame times because CPU work and pacing dominate here. These timings include the wing, landscape and other passes. Profile your browser and hardware separately before choosing quality for a mobile project.
+
+### Cost of the horizon correction
+
+The [telephoto test](Optics.md#see-the-horizon-without-bands) exposed rounding errors when a long ray barely touches a layer. To check the fix we kept the editor build and scene constant and swapped just the saved projected liquid material between runs. The earlier material is from `v0.2.0-wasm.1`. Both use 18 intervals at Balanced.
+
+The 40 fresh editor sessions used the same Windows, D3D12 SM6, 1920 × 1080, VSync off and 480 of 720 frames protocol as above. For each pair we alternated which material ran first across passes. The flight set used four passes per camera. The fog set used two and included the above and inside cameras as controls. Times are whole-scene GPU milliseconds, measured to 0.001 ms per run. Each material column gives the median across runs. The last column spans **individual** pairs, revised minus earlier.
+
+| Camera | Pairs | Earlier | Revised | Paired change |
+| --- | ---: | ---: | ---: | ---: |
+| Above, 850 m | 6 | 0.988 | 0.990 | −0.007 to +0.004 |
+| Crest, 638 m | 4 | 0.973 | 0.979 | −0.005 to +0.009 |
+| Inside, 390 m | 6 | 0.986 | 0.991 | −0.007 to +0.008 |
+| Uniform fog, 22 m | 2 | 0.927 | 0.927 | −0.001 to +0.001 |
+| Moving bank, 22 m | 2 | 0.918 | 0.920 | −0.019 to +0.023 |
+
+The median differences were small on this desktop. Individual changes had both signs in every view. Two pairs in the bank give a particularly weak estimate. These runs cannot resolve the cost of the shader alone or predict mobile GPU time.
 
 ### Cost of software Lumen in flight
 
@@ -189,8 +207,8 @@ Both tests look horizontally down a line of targets at 2 m height, 25 m apart, f
 
 | Query at 40 targets | Single calls, total µs | Batch µs | Speedup |
 | --- | ---: | ---: | ---: |
-| Uniform fog | 4.11 (4.06–4.19) | 0.94 (0.93–0.96) | 4.4× |
-| Moving bank | 10.07 (9.96–10.17) | 2.91 (2.90–2.97) | 3.5× |
+| Uniform fog | 6.66 (6.60–6.87) | 1.48 (1.48–1.52) | 4.5× |
+| Moving bank | 13.28 (13.18–13.43) | 3.21 (3.20–3.23) | 4.1× |
 
 These are game thread times in microseconds in three Windows UE 5.9 Development editor processes on one desktop. Each process warms both paths with 250 repetitions per method, then alternates their order over ten pairs of 250 repetitions each. Each repetition tests all 40 targets with reused arrays. We report the median of the process medians with their range. The timed C++ section excludes Blueprint dispatch, constructing targets, collision queries and rendering. Resolution and GPU settings have no input to these queries. No speed threshold is enforced. The accompanying engine regression checks the values and ordering, including empty lists and invalid inputs.
 
