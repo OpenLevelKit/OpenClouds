@@ -1,6 +1,7 @@
 """Optional comparison against Cabauw ACTRIS Cloudnet retrievals. See Docs/Optics.md."""
 import argparse
 import csv
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -12,12 +13,25 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 
 
-def sources(folder, download, holdout=False):
-    path = 'Tests/cabauw-holdout.tsv' if holdout else 'Tests/cabauw.tsv'
+# Use complete paired dates with non-volatile products and immutable manifests.
+PERIODS = {
+    'calibration': ('cabauw.tsv', 6, range(1, 8)),
+    'holdout': ('cabauw-holdout.tsv', 6, range(8, 31)),
+    'autumn': ('cabauw-autumn.tsv', 9, range(11, 19)),
+}
+
+
+def dates(period):
+    _, month, days = PERIODS[period]
+    return [date(2024, month, day) for day in days]
+
+
+def sources(folder, download, period):
+    path = 'Tests/' + PERIODS[period][0]
     with (root / path).open(encoding='ascii') as stream:
         rows = list(csv.DictReader(stream, delimiter='\t'))
-    expected = [f'202406{day:02}_cabauw_{product}.nc'
-                for day in period(holdout) for product in ('der', 'lwc-scaled-adiabatic')]
+    expected = [f'{day:%Y%m%d}_cabauw_{product}.nc'
+                for day in dates(period) for product in ('der', 'lwc-scaled-adiabatic')]
     if sorted(row['filename'] for row in rows) != expected:
         raise ValueError('Check product list')
     for row in rows:
@@ -36,13 +50,9 @@ def sources(folder, download, holdout=False):
             raise ValueError('Check the local reference ' + name)
 
 
-def period(holdout):
-    return range(8, 31) if holdout else range(1, 8)
-
-
-def timed_profiles(folder, holdout):
-    for day in period(holdout):
-        prefix = f'202406{day:02}_cabauw_'
+def timed_profiles(folder, period):
+    for day in dates(period):
+        prefix = f'{day:%Y%m%d}_cabauw_'
         with (h5py.File(folder / (prefix + 'lwc-scaled-adiabatic.nc')) as water,
               h5py.File(folder / (prefix + 'der.nc')) as drops):
             for key in ('time', 'height'):
@@ -77,8 +87,8 @@ def timed_profiles(folder, holdout):
                 yield day, hours[i], (base, h, total, radius, len(ix)), tau
 
 
-def profiles(folder, holdout=False):
-    for _, _, args, tau in timed_profiles(folder, holdout):
+def profiles(folder, period):
+    for _, _, args, tau in timed_profiles(folder, period):
         yield args, tau
 
 
@@ -108,7 +118,10 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('--program', type=Path, default=root / 'build/columns.exe')
     parser.add_argument('--download', action='store_true', help='Fetch missing files from ACTRIS Cloudnet')
-    parser.add_argument('--holdout', action='store_true', help='Check 8–30 June instead of the calibration week')
+    choices = parser.add_mutually_exclusive_group()
+    choices.add_argument('--holdout', action='store_const', dest='period', const='holdout', help='8–30 June')
+    choices.add_argument('--autumn', action='store_const', dest='period', const='autumn', help='11–18 September')
+    parser.set_defaults(period='calibration')
     args = parser.parse_args()
-    sources(args.folder.resolve(strict=True), args.download, args.holdout)
-    score(list(profiles(args.folder, args.holdout)), args.program)
+    sources(args.folder.resolve(strict=True), args.download, args.period)
+    score(list(profiles(args.folder, args.period)), args.program)

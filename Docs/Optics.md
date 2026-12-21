@@ -81,6 +81,8 @@ The vertical gap compares the fraction of optical thickness below each bin bound
 | Absolute relative error with mean radius | 0.611% | 2.898% | 5.911% |
 | Maximum vertical gap in cumulative optical depth | 2.833 points | 4.499 points | 6.991 points |
 
+**Different season.** We repeated the unmodified test for 11–18 September 2024, the contiguous dates that had finalized paired products in the September query. The [autumn manifest](../Tests/cabauw-autumn.tsv) credits all 16 additional ACTRIS Cloudnet products. Across 262 profiles and 4,237 gates the median error was 2.660% with the retrieved mean radius and 17.643% at fixed radius. The median maximum vertical gap was 4.337 points. These are eight days at the same Dutch site. The [independent sunlight check](Scattering.md) is a more demanding test than recovering a column from its own inputs.
+
 To reproduce the comparison, use Python 3.10+ with NumPy and h5py, the Windows C++ tools and curl. Choose a new private folder outside the source tree. The download is optional and verifies all 14 public files. Omit `--download` to reuse verified inputs offline.
 
 ```powershell
@@ -89,6 +91,7 @@ Build-CloudsUtility Tests/columns.cpp columns
 $folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
 python Tools/check_profiles.py $folder.FullName --download
 python Tools/check_profiles.py $folder.FullName --download --holdout
+python Tools/check_profiles.py $folder.FullName --download --autumn
 ```
 
 For offline regressions, run `./Tools/test.ps1`. This checks the mass integral, independent numerical quadrature, range threshold, overlapping layers, horizontal and oblique rays, solar transmission and invalid settings. Use `./Tools/test_engine.ps1` and `./Tools/test_mcp.ps1` for world coordinates, editor calls and the transient preview.

@@ -59,7 +59,9 @@ The model median was 0.472 versus 0.444 observed. Mean signed error was −1.58 
 
 We also checked a possible explanation. The path to the sun crosses the middle of the layer horizontally displaced from the vertical instruments. Splitting at an approximate 1 km offset gave 20.67 points of error for 62 nearer minutes and 17.45 for 147 farther minutes. Proximity alone did not explain the misses. Only six minutes in two days were centred on five uninterrupted minutes of accepted data. That subset is too small for a conclusion. Horizontal structure, broadband absorption, retrieval assumptions and the clear-sky reference all warrant care. The samples are time-correlated.
 
-**Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. We acknowledge the Cabauw station, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
+**Second season.** We kept the model, the clear-sky reference and the selection rules fixed. Of the 11–18 September profiles, 39 minutes on four days qualified. The model's mean absolute error was 13.88 points, compared with 32.96 for direct light alone and 17.28 for constant half-brightness. Correlation was 0.57. The model was too bright by 10.56 points on average. Every offset exceeded 1 km. The ranking changed across seasons and the second sample is very small. Use this model to drive plausible relative changes in a game.
+
+**Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260) and [Basic and other measurements of radiation at station Cabauw (2024-09)](https://doi.org/10.1594/PANGAEA.973262), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. We acknowledge the Cabauw station, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
 
 ## Reproduce the comparisons
 
@@ -73,8 +75,9 @@ python Tools/check_scattering.py --fit --cache $cache.FullName
 python Tools/check_scattering.py --cache $cache.FullName
 ```
 
-For the optional radiation experiment, obtain the June Cabauw table directly from the linked research archive under its terms. Select tab-delimited UTF-8 and save it privately. Prepare the Cloudnet holdout as described in [Optics](Optics.md) and use the same folder here.
+For the optional radiation experiment, obtain the June and September Cabauw tables directly from the linked research archive under its terms. Select tab-delimited UTF-8 and save it privately. Prepare both Cloudnet holdouts as described in [Optics](Optics.md) and use the same folder here.
 
 ```powershell
 python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0624.tab')
+python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0924.tab') --autumn
 ```

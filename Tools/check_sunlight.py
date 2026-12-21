@@ -1,4 +1,4 @@
-"""Independent comparison with surface irradiance at Cabauw, 8–30 June 2024.
+"""Independent comparison with surface irradiance at Cabauw, June or September 2024.
 
 Use a local copy of the BSRN research data following the conditions in
 Docs/Optics.md. The file is never redistributed with source or game builds.
@@ -13,12 +13,12 @@ import subprocess
 
 import numpy as np
 
-from check_profiles import root, sources, timed_profiles
+from check_profiles import dates, root, sources, timed_profiles
 
 
 def sun_height(day, minute):
     # NOAA fractional-year approximation at the centre of a UTC minute.
-    y = 2*pi/366 * (152 + day - 1 + ((minute+.5)/60 - 12)/24)
+    y = 2*pi/366 * (day.timetuple().tm_yday - 1 + ((minute+.5)/60 - 12)/24)
     correction = 229.18*(.000075+.001868*cos(y)-.032077*sin(y)-.014615*cos(2*y)-.040849*sin(2*y))
     dec = (.006918-.399912*cos(y)+.070257*sin(y)-.006758*cos(2*y)+.000907*sin(2*y)
            -.002697*cos(3*y)+.00148*sin(3*y))
@@ -27,8 +27,9 @@ def sun_height(day, minute):
     return sin(lat)*sin(dec)+cos(lat)*cos(dec)*cos(hour_angle)
 
 
-def irradiance(path):
-    # Knap (2024), PANGAEA.973260, Cabauw BSRN. No observation used for fitting.
+def irradiance(path, period):
+    accepted = dates(period)
+    # Knap (2024), PANGAEA.973260 and PANGAEA.973262, Cabauw BSRN. No observation used for fitting.
     with path.open(encoding="utf-8-sig") as f:
         for line in f:
             if line.startswith("Date/Time\t"):
@@ -37,10 +38,13 @@ def irradiance(path):
             raise ValueError("Expected the PANGAEA tab-delimited download")
         for row in csv.DictReader(f, fieldnames=line.rstrip().split("\t"), delimiter="\t"):
             stamp = datetime.fromisoformat(row["Date/Time"])
-            if (stamp.year, stamp.month) != (2024, 6):
-                raise ValueError("Expected Cabauw, June 2024")
+            day = stamp.date()
+            if (day.year, day.month) != (accepted[0].year, accepted[0].month):
+                raise ValueError("Check Cabauw measurement dates")
+            if day not in accepted:
+                continue
             minute = 60*stamp.hour+stamp.minute
-            mu = sun_height(stamp.day, minute)
+            mu = sun_height(day, minute)
             if mu < .4:
                 continue
             try:
@@ -52,15 +56,15 @@ def irradiance(path):
                     abs(total - diffuse - mu*normal) <= max(20, .05*total)):
                 continue
             clear = 1098*mu*exp(-.059/mu)  # Haurwitz. Keep measured ratios above one.
-            yield (stamp.day, minute), total/clear
+            yield (day, minute), total/clear
 
 
-def compare(folder, path, program):
-    sources(folder, False, holdout=True)
-    measured = dict(irradiance(path))
+def compare(folder, path, program, period):
+    sources(folder, False, period)
+    measured = dict(irradiance(path, period))
     lines, times = [], []
     offsets = defaultdict(list)
-    for day, hour, (base, depth, path_g, radius, _), _ in timed_profiles(folder, True):
+    for day, hour, (base, depth, path_g, radius, _), _ in timed_profiles(folder, period):
         key = day, int(hour*60)
         if key in measured:
             mu = sun_height(*key)
@@ -85,13 +89,18 @@ def compare(folder, path, program):
     for label, rows in (("all paired minutes", paired), ("centre of uninterrupted five minutes", uninterrupted),
                         ("offset up to 1 km", near), ("offset over 1 km", far)):
         if not rows:
-            raise ValueError("No measurements")
+            if not paired:
+                raise ValueError("No measurements")
+            print(label, "no matching measurements")
+            continue
         model, beam = np.array(list(rows.values())).T
         obs = np.array([measured[k] for k in rows])
         err = model-obs
         print(label, len(rows), "minutes over", len({k[0] for k in rows}), "days")
         print("median observed / model", *np.round([np.median(obs), np.median(model)], 4),
               "ratio above 1", int((obs>1).sum()))
+        if len(rows) < 2:
+            continue
         print("mean bias, mean abs, median abs, beam-only mean abs, half-bright mean abs, correlation",
               *np.round([err.mean(), abs(err).mean(), np.median(abs(err)),
                          abs(beam-obs).mean(), abs(.5-obs).mean(), np.corrcoef(model, obs)[0,1]],4))
@@ -100,7 +109,8 @@ def compare(folder, path, program):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("bsrn", type=Path, help="Local tab-delimited PANGAEA.973260 file, UTF-8")
+    parser.add_argument("bsrn", type=Path, help="Local Cabauw BSRN table in tab-delimited UTF-8")
+    parser.add_argument("--autumn", action="store_true", help="Use 11–18 September instead of 8–30 June")
     parser.add_argument("--program", type=Path, default=root / "build/light.exe")
     args = parser.parse_args()
-    compare(args.folder, args.bsrn, args.program)
+    compare(args.folder, args.bsrn, args.program, "autumn" if args.autumn else "holdout")
