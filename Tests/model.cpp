@@ -35,6 +35,35 @@ void NoiseBasis()
     }
 }
 
+void Scattering()
+{
+    for (int i=30; i<=300; ++i)
+    {
+        const auto phase = LiquidPhase(i*.1);
+        const double g = phase.MeanCosine();
+        assert(phase.peak < .999 && phase.peak > phase.broad && phase.broad > 0);
+        assert(phase.weight > 0 && phase.weight < 1 && g > .82 && g < .89);
+        for (double mu : {-.2,0.,1.e-8,.02,.25,.4,.67,.9,1.})
+        {
+            double last = 0;
+            for (double tau : {0.,1.e-8,.04,.2,.5,1.,2.,5.,12.,20.,75.,300.,650.})
+            {
+                const auto a = SolarBudget(tau,g,mu);
+                assert(a.reflected>=0 && a.direct>=0 && a.diffuse>=0);
+                assert(Near(a.reflected+a.direct+a.diffuse,mu>0?1.:0.));
+                if (mu>0) assert(Near(a.direct,std::exp(-tau/mu)));
+                assert(a.reflected>=last);
+                last = a.reflected;
+            }
+        }
+    }
+    LiquidSettings s;
+    s.surfaceFog=true;
+    s.baseMetres=0;
+    const auto C = LiquidColumn::From(s,true);
+    assert(Near(C.ColumnLight(s,.8).direct,C.SunTransmission(0,.8)));
+}
+
 void SunAndClock()
 {
     Settings s;
@@ -212,6 +241,7 @@ int main()
 {
     NoiseBasis();
     SunAndClock();
+    Scattering();
     Optics();
     Front();
     ProfilesAndInvalidInputs();

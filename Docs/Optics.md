@@ -1,5 +1,7 @@
 # From a droplet to a sight line
 
+For the angular scattering fit, sunlight results and surface measurements, read [Where the light goes](Scattering.md).
+
 Use **MarineLayer** for a stratocumulus deck with a measured water path. Choose **CoastalFog** for surface fog under a clear sky, or enable **Liquid → Surface Fog** with any weather preset. Distances are relative to the sky actor. Positive Z points up. A landscape above the fog top stays clear.
 
 ## What the numbers mean
@@ -62,6 +64,15 @@ The [comparison script](../Tools/check_profiles.py) pairs time and height arrays
 
 The vertical gap compares the fraction of optical thickness below each bin boundary. An earlier cap beginning at 86% of the layer gave a 13.44 percentage point median maximum gap. We used these profiles to tune the cap. The reference products already use retrieval assumptions, including a scaled adiabatic water profile. These numbers test how a simplified column represents those retrievals. They cannot establish pixel accuracy, visual realism, weather prediction skill or performance in mixed-phase storms. A local radius helps when the game has site data. The default is specific to the marine example.
 
+**Held-out dates.** We then froze the cap and evaluated the remaining 23 days of June with the same selection criteria. The [second manifest](../Tests/cabauw-holdout.tsv) credits the additional 46 CC BY 4.0 ACTRIS Cloudnet products. This is a temporal holdout at the same site and shares the same retrieval assumptions.
+
+| Across 1,945 additional profiles and 26,650 bins | 10th percentile | Median | 90th percentile |
+| --- | ---: | ---: | ---: |
+| Reference optical depth | 0.879 | 8.309 | 35.623 |
+| Absolute relative error at fixed radius | 17.663% | 35.190% | 49.469% |
+| Absolute relative error with mean radius | 0.611% | 2.898% | 5.911% |
+| Maximum vertical gap in cumulative optical depth | 2.833 points | 4.499 points | 6.991 points |
+
 To reproduce the comparison, use Python 3.10+ with NumPy and h5py, the Windows C++ tools and curl. Choose a new private folder outside the source tree. The download is optional and verifies all 14 public files. Omit `--download` to reuse verified inputs offline.
 
 ```powershell
@@ -69,6 +80,7 @@ To reproduce the comparison, use Python 3.10+ with NumPy and h5py, the Windows C
 Build-CloudsUtility Tests/columns.cpp columns
 $folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
 python Tools/check_profiles.py $folder.FullName --download
+python Tools/check_profiles.py $folder.FullName --download --holdout
 ```
 
 For offline regressions, run `./Tools/test.ps1`. This checks the mass integral, independent numerical quadrature, range threshold, overlapping layers, horizontal and oblique rays, solar transmission and invalid settings. Use `./Tools/test_engine.ps1` and `./Tools/test_mcp.ps1` for world coordinates, editor calls and the transient preview.

@@ -9,14 +9,17 @@ float3 lightDir = lerp(-Sun.xyz,Sun.xyz,Sun.w);
 float mu = clamp(dot(ray,lightDir),-1,1);
 float3 night = float3(0.009,0.017,0.039);
 float3 illumination = lerp(night,lerp(float3(1.0,0.961,0.89),float3(1.0,0.48,0.24),Sky.x),Sun.w);
-// Single scattering lobe plus a diffuse approximation for repeated scattering.
+// Single scattering plus a diffuse approximation for repeated scattering.
 // Angular term is bounded for the finite source and the display exposure.
-float g = 0.85;
-float dHG = 1+g*g-2*g*mu;
-float phase = (1-g*g)*rsqrt(dHG)/dHG;
-float glow = phase/(1+0.09*phase);
+// Both normalized two-lobe fits are evaluated once per view ray. Work
+// with the phase relative to isotropic, then compress for display.
+float4 g = float4(Phase.xy,FogPhase.xy);
+float4 dHG = max(1.e-7,1+g*g-2*g*mu);
+float4 lobe = (1-g*g)*rsqrt(dHG)/dHG;
+float2 phase = lerp(lobe.xz,lobe.yw,float2(Phase.z,FogPhase.z));
+float2 glow = phase/(1+0.08*phase);
 float3 haze = lerp(night,float3(0.38,0.485,0.63),Sun.w)*(1-0.55*Sky.y);
-float3 fogSource = haze*0.64+illumination*(0.18+0.079*glow)*(1-0.45*Sky.y);
+float3 fogSource = haze*0.64+illumination*(0.18+0.079*glow.y)*(1-0.45*Sky.y);
 float fogTau = 0;
 if (Mist.y>0)
 {
@@ -35,7 +38,7 @@ float3 scatter = 0;
 {
     float r = Medium.w;
     float lo = max(0,Medium.x-0.10*Medium.y*r);
-    float hi = Medium.x+(1.0+0.40*r)*Medium.y;
+    float hi = Medium.x+(1.0+0.505*r)*Medium.y;
     float dz = abs(ray.z)<1e-6 ? (ray.z>=0 ? 1e-6 : -1e-6) : ray.z;
     float2 intersection = (float2(lo,hi)-start.z)/dz;
     float entry = max(0,min(intersection.x,intersection.y));
@@ -46,27 +49,80 @@ float3 scatter = 0;
     if (interval>0)
     {
         float muSun = max(0.12,abs(lightDir.z));
-        float3 ambient = lerp(night*0.87,float3(0.16,0.235,0.34),Sun.w);
-        float3 sunward = illumination*(0.81+0.105*glow);
+        float dusk = 1-smoothstep(0.10,0.51,abs(lightDir.z));
+        float3 ambient = lerp(night*0.87,float3(0.059,0.095,0.159),Sun.w);
+        ambient *= lerp(float3(1,1,1),float3(0.77,0.52,0.51),dusk);
+        float3 warm = lerp(illumination,illumination*float3(1.0,0.65,0.41),dusk*Sun.w);
+        float3 sunward = warm*(0.61+0.165*glow.x);
+        float shadowRate = 0.67/muSun;
+        float netRate = 1-shadowRate*ray.z;
+        // Fixed screen-space stratification breaks up regular bands near
+        // grazing angles without flickering in a paused game.
+        float2 pixel = floor(Parameters.SvPosition.xy);
+        float3 random = frac(pixel.xyx*float3(.1123,.1367,.1571));
+        random += dot(random,random.zyx+21.73);
+        float offset = frac((random.x+random.y)*random.z);
         int count = (int)Mist.z;
-        float segment = min(interval, max(6000,32*Medium.y));
+        // Derive the step grid from the cloud, never from the mountain
+        // behind it. Opaque depth only shortens the very last step.
+        float farBound = max(intersection.x,intersection.y)-entry;
+        float segment = min(farBound, max(4500,14*Medium.y));
+        float coarse = max(0.0, min(start.z-lo,hi-start.z))/Medium.y;
+        float interior = smoothstep(0.0,0.25,coarse);
         float invCount = rcp(float(count));
         [loop] for (int i=0; i<count; ++i)
         {
             float a = i*invCount;
             float b = (i+1)*invCount;
-            float t = entry+segment*0.5*(a*a+b*b);
-            float ds = segment*(b*b-a*a);
+            float front = segment*a*a*lerp(1.0,a,interior);
+            if (front>=interval) break;
+            float back = segment*b*b*lerp(1.0,b,interior);
+            float ds = min(interval,back)-front;
+            float jitter = frac(offset+i*0.381966)-0.5;
+            float t = entry+front+ds*0.5;
             float3 placeM = start+ray*t;
-            float Mip = clamp(log2(max(1.0,t*0.00052)),0,4);
+            placeM.xy += ray.xy*ds*(jitter*0.24*r);
+            float Mip = clamp(log2(max(1.0,max(t*0.00064,ds*0.022))),0,4);
             // @Marine
-            float delta = ds*betaWater;
+            // Hold horizontal structure fixed within this interval. Integrate
+            // the profile at both endpoints so a grazing view cannot alias a
+            // narrow cap into alternating opaque and transparent slices.
+            float dzLayer = ray.z*ds/(Medium.y*thickness*(1+pad));
+            float2 hPair = saturate(hWater/(1+pad)+float2(-0.5,0.5)*dzLayer);
+            float2 atCap = saturate((hPair-cap)/(1-cap));
+            float2 atBase = min(cap,hPair);
+            float2 mass = atBase*atBase/cap+2*(1-cap)*atCap*(1-atCap*atCap*(1-0.5*atCap));
+            float fullTau = Medium.z*Medium.y*thickness*massFactor;
+            float2 over = max(0,fullTau*(1-mass));
+            bool level = abs(dzLayer)<0.0004;
+            float delta = level ? betaWater*ds : abs(over.x-over.y)/max(1.e-7,abs(ray.z));
+            if (delta<1.e-6) continue;
             float opacity = 1-exp(-delta);
-            // Approximate the optical depth remaining above this sample.
-            float overhead = Medium.z*Medium.y*massFactor*(1-saturate(fraction*fraction/0.97))/muSun;
-            float sunlit = exp(-0.43*overhead);
-            float3 source = ambient*(0.63+0.85*fraction)+sunward*sunlit;
-            source *= 1+0.60*ruffle;
+            // Reuse the vertical integral. Estimate whether a neighbouring
+            // crest blocks sunlight with a short probe along the solar ray.
+            float shade = 0;
+            if (r>0 && Mist.z>10)
+            {
+                float2 sunUV = placeM.xy/12000.0-Drift.xy+lightDir.xy*0.011;
+                float4 crest = Texture2DSampleLevel(Field,FieldSampler,sunUV,Mip);
+                float lift = 0.46*(crest.r-0.5)+0.57*(crest.g-0.46);
+                float dzSun = 132*abs(lightDir.z)/Medium.y;
+                shade = smoothstep(-0.015,0.21,1+lift*r-flatH-dzSun);
+            }
+            // Integrate exp(-q) exp(-shadowRate*(over.x-ray.z*q))
+            // over optical position q, including its continuous limit.
+            float sunlit;
+            if (level || delta<0.0002)
+                sunlit = exp(-shadowRate*waterAbove);
+            else if (abs(netRate)<0.0002)
+                sunlit = exp(-shadowRate*over.x)*delta/opacity;
+            else
+                sunlit = (exp(-shadowRate*over.x)-exp(-delta-shadowRate*over.y))/(netRate*opacity);
+            sunlit = saturate(sunlit)*(1-0.89*shade);
+            float flux = lerp(Transport.y,Transport.x,accumulated);
+            float3 fill = warm*(0.22*Transport.z*flux)*(1-0.34*shade);
+            float3 source = ambient*(0.68+0.52*fraction)+fill+sunward*sunlit;
+            source *= max(0.3,1+0.51*ruffle);
             source = lerp(source,haze,1-exp(-0.000028*t));
             scatter += through*opacity*source;
             through *= (1-opacity);

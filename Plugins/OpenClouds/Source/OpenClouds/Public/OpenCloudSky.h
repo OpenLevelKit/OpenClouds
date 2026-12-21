@@ -107,6 +107,11 @@ struct OPENCLOUDS_API FOpenCloudsSample
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidOpticalRangeMetres = 0;
     /** Direct beam through liquid towards the sun. Zero when below the horizon. */
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double LiquidSunTransmission = 0;
+    /** Flux fractions for the entire liquid column at the weather origin.
+     * These sum to one during the day and all vanish below the horizon. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double ColumnReflected = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double ColumnDirect = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double ColumnDiffuse = 0;
 };
 
 /** One weather origin with its own atmosphere and light rig. Place at sea level. */

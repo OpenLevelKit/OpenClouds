@@ -100,6 +100,7 @@ void ACloudLabMode::CaptureRange()
             Camera->SetActorRotation(Weather->SampleWeather(Camera->GetActorLocation()).SunDirection.Rotation());
             auto* Material = CastChecked<UMaterialInstanceDynamic>(Weather->Clouds->GetMaterial());
             Material->SetVectorParameterValue(TEXT("Phase"),FLinearColor(Test.Phase,0,0));
+            Material->SetVectorParameterValue(TEXT("Transport"),FLinearColor::Transparent);
             Weather->Sun->SetIntensity(0.22f);
         }
     }

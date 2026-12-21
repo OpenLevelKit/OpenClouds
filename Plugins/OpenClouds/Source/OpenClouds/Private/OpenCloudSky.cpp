@@ -230,6 +230,10 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
     Sample.LiquidExtinctionPerMetre = Liquid.extinctionPerM;
     Sample.LiquidOpticalRangeMetres = Liquid.OpticalRangeMetres();
     Sample.LiquidSunTransmission = F.liquid.SunTransmission(P.Z*1000,F.sun.z);
+    const auto Light = F.liquid.ColumnLight(Input.Liquid.Settings(),F.sun.z);
+    Sample.ColumnReflected = Light.reflected;
+    Sample.ColumnDirect = Light.direct;
+    Sample.ColumnDiffuse = Light.diffuse;
     return true;
 }
 

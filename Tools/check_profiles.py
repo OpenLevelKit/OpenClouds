@@ -12,13 +12,16 @@ import numpy as np
 root = Path(__file__).resolve().parents[1]
 
 
-def sources(folder, download):
-    with (root / 'Tests/cabauw.tsv').open(encoding='ascii') as stream:
+def sources(folder, download, holdout=False):
+    path = 'Tests/cabauw-holdout.tsv' if holdout else 'Tests/cabauw.tsv'
+    with (root / path).open(encoding='ascii') as stream:
         rows = list(csv.DictReader(stream, delimiter='\t'))
+    expected = [f'202406{day:02}_cabauw_{product}.nc'
+                for day in period(holdout) for product in ('der', 'lwc-scaled-adiabatic')]
+    if sorted(row['filename'] for row in rows) != expected:
+        raise ValueError('Check product list')
     for row in rows:
         name = row['filename']
-        if not re.fullmatch('2024060[1-7]_cabauw_(der|lwc-scaled-adiabatic)[.]nc', name):
-            raise ValueError('Invalid filename')
         if not re.fullmatch('[a-f0-9-]{36}', row['uuid']):
             raise ValueError('Invalid resource')
         path = folder / name
@@ -31,19 +34,22 @@ def sources(folder, download):
                 stream.write(raw)
         if sha256(path.read_bytes()).hexdigest() != row['sha256']:
             raise ValueError('Check the local reference ' + name)
-    if len(rows) != 14:
-        raise ValueError('Incomplete reference set')
 
 
-def profiles(folder):
-    for day in range(1, 8):
-        prefix = f'2024060{day}_cabauw_'
+def period(holdout):
+    return range(8, 31) if holdout else range(1, 8)
+
+
+def timed_profiles(folder, holdout):
+    for day in period(holdout):
+        prefix = f'202406{day:02}_cabauw_'
         with (h5py.File(folder / (prefix + 'lwc-scaled-adiabatic.nc')) as water,
               h5py.File(folder / (prefix + 'der.nc')) as drops):
             for key in ('time', 'height'):
                 np.testing.assert_array_equal(water[key][:], drops[key][:])
             # Use only a single continuous layer with >=5 consecutive reliable
             # bins. Reject partial columns, drizzle, ice and inconsistent tops.
+            hours = water['time'][:].astype(float)
             ls, rs = water['lwc_retrieval_status'][:], drops['der_retrieval_status'][:]
             use = (ls == 1) & (rs == 1)
             z = water['height'][:].astype(float)
@@ -68,7 +74,12 @@ def profiles(folder):
                     continue
                 # Large-sphere extinction using SI units and individual gate radii.
                 tau = 3 * 2 * (q * 1e-3) / (4 * 1000 * (r * 1e-6)) * widths
-                yield (base, h, total, radius, len(ix)), tau
+                yield day, hours[i], (base, h, total, radius, len(ix)), tau
+
+
+def profiles(folder, holdout=False):
+    for _, _, args, tau in timed_profiles(folder, holdout):
+        yield args, tau
 
 
 def score(columns, program):
@@ -97,6 +108,7 @@ if __name__ == '__main__':
     parser.add_argument('folder', type=Path)
     parser.add_argument('--program', type=Path, default=root / 'build/columns.exe')
     parser.add_argument('--download', action='store_true', help='Fetch missing files from ACTRIS Cloudnet')
+    parser.add_argument('--holdout', action='store_true', help='Check 8–30 June instead of the calibration week')
     args = parser.parse_args()
-    sources(args.folder.resolve(strict=True), args.download)
-    score(list(profiles(args.folder)), args.program)
+    sources(args.folder.resolve(strict=True), args.download, args.holdout)
+    score(list(profiles(args.folder, args.holdout)), args.program)

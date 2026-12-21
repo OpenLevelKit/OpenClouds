@@ -5,16 +5,25 @@ float Mip = 0;
 [branch] if (Medium.z>0)
 {
     float3 placeM = float3(XY,AltitudeKm)*1000.0;
+    // Add advected, three-dimensional folds to the cap before evaluating
+    // the vertical profile. Keep the smooth calibration path exact.
+    float4 folds = 0.46;
+    if (Medium.w>0)
+    {
+        float3 uvw = float3((XY/12.0-Drift.xy)*13,placeM.z*0.0014)-0.16*Wind.xyz*placeM.z/Medium.y;
+        folds = Texture3DSampleLevel(VolumeTex,VolumeTexSampler,uvw,0);
+        float distortion = clamp(.12*(folds.g-.46)+.063*(folds.b-.46),-.061,.061);
+        placeM.z -= distortion*Medium.y*Medium.w*smoothstep(0.12,0.8,(placeM.z-Medium.x)/Medium.y);
+    }
     // @Marine
     // Fine 3D structure only on the detailed renderer. In flat mode every
     // point still has the exact measured-column extinction.
     if (Medium.w>0 && betaWater>0)
     {
-        float3 uvw = float3((XY/12.0-Drift.xy)*13,placeM.z*0.0014)-0.2*Wind.xyz*hWater;
-        float4 folds = Texture3DSampleLevel(VolumeTex,VolumeTexSampler,uvw,0);
-        betaWater *= lerp(1,max(0.06,1+1.54*(folds.g-0.46)+1.28*(folds.b-0.46)),Medium.w);
+        betaWater *= lerp(1,max(0.025,1+2.04*(folds.g-0.46)+1.61*(folds.b-0.46)),Medium.w);
     }
-    return betaWater.xxx;
+    // Additional channels describe the scattering environment at this point.
+    return float3(betaWater,accumulated,waterAbove);
 }
 float density = 0;
 if (Deck.w>0 && AltitudeKm > Deck.x && AltitudeKm < Deck.x+Deck.y)
@@ -62,4 +71,4 @@ if (Precip.x>0 && AltitudeKm<Deck.x)
     float filament = Texture2DSampleLevel(Field,FieldSampler,under*0.07-Drift.xy,1).b;
     density += wet*Precip.x*(0.00010+0.00022*filament);
 }
-return density.xxx;
+return float3(density,0,0);

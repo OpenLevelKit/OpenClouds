@@ -121,6 +121,9 @@ fog = dict(preset="CoastalFog")
 point = invoke("PlanClouds", forecast=fog, seconds=0, offset=dict(x=0,y=0,z=200))
 distance = point["weather"]["liquidOpticalRangeMetres"]
 check(336 < distance < 337, "fog optical range")
+flux = point["weather"]
+check(abs(sum(flux[k] for k in ("columnDirect", "columnDiffuse", "columnReflected"))-1)<1.e-6,
+      "whole-column solar budget")
 path = invoke("PlanCloudPath", forecast=fog, startCm=origin, endCm=dict(x=distance*100,y=0,z=0))
 check(abs(path["directTransmission"]-0.05)<1e-6 and path["bSurfaceFog"], "MOR threshold")
 invalid = dict(preset="MarineLayer", liquid=dict(effectiveRadiusMicrons=0))

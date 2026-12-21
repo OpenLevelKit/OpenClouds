@@ -70,6 +70,14 @@ void AOpenCloudSky::UpdateWeather()
     const FLinearColor OriginCm = Four(Location.X,Location.Y,Location.Z);
     const auto& L = F.liquid;
     const bool Marine = L.extinction>0;
+    const auto Phase = [](double Radius)
+    {
+        const auto Pair = OpenClouds::LiquidPhase(Radius);
+        return Four(Pair.peak,Pair.broad,Pair.weight);
+    };
+    const auto Budget = L.ColumnLight(S.liquid,F.sun.z);
+    const auto Transport = Four(Budget.reflected,Budget.diffuse,
+        bManageSunAndSkyLight ? FMath::Sqrt(FMath::Max(0.,F.sun.z)) : 0.,F.twilight);
     const FLinearColor Medium = Four(L.base,L.depth,L.extinction,S.liquid.relief);
     auto* M = bNative ? VolumeMaterial.Get() : SkyMaterial.Get();
     const auto& D = F.deck;
@@ -88,7 +96,7 @@ void AOpenCloudSky::UpdateWeather()
         Clouds->SetShadowTracingDistance(Marine ? float(FMath::Clamp(0.002*L.depth,0.35,3.0)) : 15.f);
         const double Base = Marine ? FMath::Max(0.,(L.base-0.10*L.depth*S.liquid.relief)*0.001)
             : (F.local || F.peak>0) ? 0.045 : D.baseKm;
-        const double Top = Marine ? (L.base+(1+0.40*S.liquid.relief)*L.depth)*0.001 :
+        const double Top = Marine ? (L.base+(1+0.505*S.liquid.relief)*L.depth)*0.001 :
             F.local ? 1.26*S.altitudeScale + 11.50*S.depthScale : D.baseKm+D.depthKm;
         const float Span = float(FMath::Max(Top,F.veil>0 ? 8.7 : 0.)-Base);
         if (Clouds->LayerBottomAltitude != float(Base)) Clouds->SetLayerBottomAltitude(float(Base));
@@ -96,7 +104,8 @@ void AOpenCloudSky::UpdateWeather()
         Clouds->SetVisibility(D.cover>0 || F.veil>0 || F.peak>0);
         M->SetVectorParameterValue(TEXT("Origin"),Four(Origin.X,Origin.Y,Origin.Z));
         M->SetVectorParameterValue(TEXT("Medium"),Medium);
-        M->SetVectorParameterValue(TEXT("Phase"),Marine ? Four(0.85,-0.15,0.045) : Four(-0.58,0.19,0.25));
+        M->SetVectorParameterValue(TEXT("Phase"),Marine ? Phase(S.liquid.radiusMicrons) : Four(-0.58,0.19,0.25));
+        M->SetVectorParameterValue(TEXT("Transport"),Transport);
     }
     else M->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
 
@@ -135,6 +144,9 @@ void AOpenCloudSky::UpdateWeather()
         LiquidMaterial->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
         LiquidMaterial->SetVectorParameterValue(TEXT("Medium"),PortableDeck ? Medium : FLinearColor::Transparent);
         LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples));
+        LiquidMaterial->SetVectorParameterValue(TEXT("Phase"),Phase(S.liquid.radiusMicrons));
+        LiquidMaterial->SetVectorParameterValue(TEXT("FogPhase"),Phase(S.liquid.fogRadiusMicrons));
+        LiquidMaterial->SetVectorParameterValue(TEXT("Transport"),Transport);
         if (PortableDeck) Motion(LiquidMaterial);
     }
     UpdateStreaks(F,Eye);

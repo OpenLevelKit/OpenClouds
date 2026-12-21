@@ -4,6 +4,7 @@
 float flatH = (placeM.z-Medium.x)/Medium.y;
 float hWater = flatH;
 float massFactor = 1;
+float thickness = 1;
 float ruffle = 0;
 [branch] if (Medium.w > 0)
 {
@@ -15,15 +16,25 @@ float ruffle = 0;
     float2 eddyUV = airUV*5+0.028*(roll.gb-0.5)+flatH*float2(0.009,-0.012);
     float4 eddy = Texture2DSampleLevel(Field,FieldSampler,eddyUV,Mip+0.25);
     float4 billow = Texture2DSampleLevel(Field,FieldSampler,eddyUV*4+0.043*eddy.gb+Flow.xy,Mip+0.35);
-    ruffle = 0.52*(eddy.g-0.46)+0.25*(eddy.b-0.46)+0.23*(billow.g-0.46);
+    ruffle = 0.51*(eddy.g-0.46)+0.23*(eddy.b-0.46)+0.26*(billow.g-0.46);
     float floorShift = clamp(0.16*(roll.r-0.5)+0.09*ruffle,-0.10,0.10)*Medium.w;
-    float lift = clamp(0.46*(roll.r-0.5)+0.57*(roll.g-0.46)+0.61*ruffle,-0.40,0.40)*Medium.w;
-    float localDepth = 1+lift-floorShift;
-    hWater = (flatH-floorShift)/localDepth;
-    float hole = smoothstep(0.16,0.41,0.60*roll.r+0.40*eddy.r+0.29*ruffle);
-    massFactor = lerp(1,hole*max(0,0.96+1.35*(roll.g-0.46)+1.30*ruffle),Medium.w)/localDepth;
+    float pockets = 0.60*roll.r+0.40*eddy.r+0.29*ruffle;
+    float ridge = smoothstep(0.30,0.56,pockets)-0.5;
+    float lift = clamp(0.31*(roll.r-0.5)+0.45*(roll.g-0.46)+0.46*ruffle+0.26*ridge,-0.40,0.40)*Medium.w;
+    thickness = 1+lift-floorShift;
+    hWater = (flatH-floorShift)/thickness;
+    float hole = smoothstep(0.32,0.48,pockets);
+    massFactor = lerp(1,hole*max(0,0.96+1.35*(roll.g-0.46)+1.30*ruffle),Medium.w)/thickness;
 }
-// Keep the linear part and the smooth upper transition consistent with LiquidColumn.
-float fraction = saturate(hWater);
-float ramp = 2.0*min(fraction/0.97,1.0-smoothstep(0.97,1.0,fraction));
+// Unresolved, sharp inversions cause speckle. Broaden the cap symmetrically
+// for textured decks, renormalizing the profile to preserve its integral.
+// The envelope allows an additional 7% to include the volume wisps.
+float pad = 0.026*Medium.w;
+float fraction = saturate(hWater/(1+pad));
+float cap = (0.97-pad)/(1+pad);
+float ramp = 2.0*min(fraction/cap,1.0-smoothstep(cap,1.0,fraction))/(1+pad);
 float betaWater = Medium.z*massFactor*ramp;
+float upper = saturate((fraction-cap)/(1-cap));
+float lower = min(cap,fraction);
+float accumulated = lower*lower/cap+2*(1-cap)*upper*(1-upper*upper*(1-0.5*upper));
+float waterAbove = max(0,Medium.z*Medium.y*massFactor*thickness*(1-accumulated));

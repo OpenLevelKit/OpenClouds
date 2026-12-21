@@ -1,0 +1,80 @@
+# Where the light goes
+
+A bright cloud can block almost every photon that was originally travelling directly towards the ground. The droplets redirect that energy. For a game it helps to distinguish three things.
+
+* **Visibility along one ray** uses [the liquid optical depth](Optics.md). It tells you how much of a distant object’s direct signal survives.
+* **The angle of a single scattering event** influences glare near the sun and the appearance of a bright edge.
+* **Light reaching the ground from the whole sky** includes photons scattered many times. It can remain substantial in the middle of a grey day.
+
+## Sun halos
+
+[The phase fit](../Plugins/OpenClouds/Source/OpenClouds/Public/OpenCloudsScattering.h) uses two normalized Henyey–Greenstein lobes. One captures the narrow forward peak. The broader lobe carries light to larger angles. A mixture of two lobes already fits the native cloud material interface in Unreal 5.9. The portable liquid shader evaluates both once per pixel, outside its sampling loop. Fog and cloud droplets can have different radii. Radius changes the shape as well as the amount of scattering.
+
+To choose those parameters we computed an unpolarized [Mie scattering reference](https://miepython.readthedocs.io/en/stable/api/miepython.core.i_unpolarized.html) for water spheres in air. We used 550 nm as a representative visible wavelength and 1.335 as the approximate real refractive index. We neglected visible absorption. We used a modified gamma size distribution with effective variance 0.10 following the liquid model in the [NASA MODIS guide, section 2.9](https://modis-images.gsfc.nasa.gov/_docs/C6MOD06OPUserGuide.pdf). These are modelling choices. Real droplet distributions, ice crystals and rain differ. For a broader discussion of phase function approximations see [Jendersie and d'Eon (2023)](https://research.nvidia.com/labs/rtr/approximate-mie/publications/approximate-mie.pdf).
+
+[The fit script](../Tools/check_scattering.py) weights each radius by number, projected area and scattering efficiency. It integrates angular power over 18 bins from 0° to 180°. The optimizer preserves the average cosine of the scattering angle and penalizes errors in cumulative energy and log bin energy. It fits 11 effective radii from 3 to 30 µm, then approximates each parameter with three coefficients. The runtime pays for one inverse square root and three quadratics per radius. It never runs the optimizer.
+
+For the 9.2 µm example, the calculation places 40.85% of the power in a cone with a 2° half-angle. This narrow peak is easy to miss in a general-purpose sky. In the same calculation the ensemble extinction efficiency is 2.095. Using the common large-sphere value of two for [beam extinction](Optics.md) is an approximation, particularly for small droplets.
+
+**Test on unseen radii.** We passed the ten midpoints between training radii through the compiled C++ function. For each radius, take the largest absolute error in the fraction of light inside any of the tabulated cones. The check uses 384 size samples and 44 quadrature nodes per angular bin. Training uses 512 and 40, respectively.
+
+| Phase model | Median maximum cone error | Worst cone error |
+| --- | ---: | ---: |
+| Single lobe, g = 0.85 | 39.29 points | 44.68 points |
+| Radius-dependent pair | 3.28 points | 3.76 points |
+
+The largest error in mean cosine was 0.00040. These errors concern **single scattering in the mathematical model**. They do not measure the accuracy of a final image. The finite sun, engine sampling, film curve and the portable display compression all change the displayed halo. Sharp features such as glories, rainbows, polarization and the wavelength dependence of colour are outside the fit.
+
+## Direct, diffuse and reflected light
+
+The weather sample exposes `ColumnDirect`, `ColumnDiffuse` and `ColumnReflected`. They describe incoming sunlight split into direct downward, scattered downward and upward flux for the **entire reference column**, measured from the origin of the sky. They sum to one in daylight. All three are zero below the horizon. `LiquidSunTransmission` instead follows the direct ray from the **sample position**. An aircraft in clear air above a cloud has an unobstructed beam even when the ground below it is in shadow.
+
+The estimate follows the conservative two-stream approximation in [Davis, Polonsky and Marshak, equation 5.24 and section 5.4.2.1](https://online.kitp.ucsb.edu/online/turbulence11/davis/pdf1/LSRv4_Chap5%2BToC.pdf#page=46). Let τ be vertical optical depth, g the extinction-weighted mean cosine and μ the sine of solar elevation. With a black lower boundary and δ-Eddington rescaling we use
+
+```text
+transport = 3 (1 − g) τ
+reduced   = (1 − g²) τ
+reflected = [transport + (2 − 3 μ) (1 − exp(−reduced/μ))] / [transport + 4]
+direct    = exp(−τ/μ)
+diffuse   = 1 − reflected − direct
+```
+
+The reflected fraction is bounded by the energy remaining after direct transmission. Very low sun angles are especially approximate. This calculation omits absorption, multiple reflections from the ground and horizontal cloud structure. The simple column is useful as a gameplay signal. It is a poor substitute for resolving a broken sky.
+
+The native renderer still marches directional shadows through the 3D density. Its lighting also uses a diffuse fill weighted by the calculated upper and lower fluxes. The material uses a luminance-per-metre input for this contribution and fades it near the sunlit top. This is a rendering approximation for the plugin-managed lights. Portable rendering uses a short sunward probe on the higher tiers, a bounded glow and a vertical estimate of the path above each sample. Neither renderer is a calibrated radiometer.
+
+## A check against independent sunlight measurements
+
+We compared the budget with **209 paired minutes across 18 days** from the 8–30 June 2024 Cabauw [holdout](Optics.md). The ground measurements came from a separate instrument. They played no part in the fit.
+
+The [comparison](../Tools/check_sunlight.py) requires two valid 30-second single-layer profiles in each minute and a solar elevation sine of at least 0.4. It checks global horizontal irradiance against diffuse plus projected direct irradiance within the greater of 20 W/m² and 5%. It uses the [NOAA solar position approximation](https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF) and divides measured irradiance by a [Haurwitz clear-sky estimate](https://github.com/pvlib/pvlib-python/blob/main/pvlib/clearsky.py). Fourteen ratios exceeded one and remain in the comparison. A point measurement normalized this way differs from an ideal column transmittance.
+
+| Prediction of ground brightness relative to clear sky | Mean absolute error |
+| --- | ---: |
+| Direct beam alone | 47.53 percentage points |
+| Direct plus diffuse | 18.41 percentage points |
+| Constant 0.5 | 17.27 percentage points |
+
+The model median was 0.472 versus 0.444 observed. Mean signed error was −1.58 percentage points and correlation was 0.38. **The constant baseline did slightly better on mean absolute error.** A small average bias hides substantial minute-by-minute errors. No claim of weather prediction accuracy follows from this experiment.
+
+We also checked a possible explanation. The path to the sun crosses the middle of the layer horizontally displaced from the vertical instruments. Splitting at an approximate 1 km offset gave 20.67 points of error for 62 nearer minutes and 17.45 for 147 farther minutes. Proximity alone did not explain the misses. Only six minutes in two days were centred on five uninterrupted minutes of accepted data. That subset is too small for a conclusion. Horizontal structure, broadband absorption, retrieval assumptions and the clear-sky reference all warrant care. The samples are time-correlated.
+
+**Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. We acknowledge the Cabauw station, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
+
+## Reproduce the comparisons
+
+Use a private folder outside the project. Neither Unreal nor shipping games require these Python dependencies. The original runs used NumPy 2.5.5, SciPy 1.18.1, miepython 3.4.0 and h5py 3.16.0. Calculations from scratch can take tens of minutes. Start with an empty cache when changing numerical settings.
+
+```powershell
+. ./Tools/compiler.ps1
+Build-CloudsUtility Tests/light.cpp light
+$cache = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
+python Tools/check_scattering.py --fit --cache $cache.FullName
+python Tools/check_scattering.py --cache $cache.FullName
+```
+
+For the optional radiation experiment, obtain the June Cabauw table directly from the linked research archive under its terms. Select tab-delimited UTF-8 and save it privately. Prepare the Cloudnet holdout as described in [Optics](Optics.md) and use the same folder here.
+
+```powershell
+python Tools/check_sunlight.py $folder.FullName (Join-Path $folder.FullName 'cab0624.tab')
+```

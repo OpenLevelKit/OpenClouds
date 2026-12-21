@@ -95,7 +95,7 @@ def volume(economy=False):
     channels = weather(g)
     channels['Medium'] = g.vec('Medium',193,377,0,0)
     height = (g.node('CloudSampleAttribute'),'Altitude')
-    density = g.shader('Layered extinction per metre',source('Volume'),HeightCm=height,
+    medium = g.shader('Layered extinction and optical position',source('Volume'),HeightCm=height,
         WorldCm=g.node('WorldPosition'),Origin=g.vec('Origin',0,0,0,0),**channels,
         Field=g.texture('Field','Sky/T_Weather'),VolumeTex=g.texture('VolumeTex','Native/T_Vapour'))
     bound = g.shader('Empty altitude bands',source('Conservative'),HeightCm=height,
@@ -109,8 +109,9 @@ def volume(economy=False):
     phase = g.vec('Phase',-0.58,0.19,0.25,0)
     for channel, pin in zip(('x','y','z'), ('PhaseG','PhaseG2','PhaseBlend')):
         wire(g.shader('Scattering ' + pin,'return Phase.' + channel + ';',1,Phase=phase),lighting,pin)
-    emission = g.shader('In-cloud radiance','return Extinction * Shape.w * 1.8;',Extinction=density,
-                        Shape=channels['Shape'])
+    density = g.shader('Extinction per metre','return SampleData.xxx;',SampleData=medium)
+    emission = g.shader('Lightning and diffuse fill',source('Diffuse'),SampleData=medium,
+                        Transport=g.vec('Transport',0,0,0,0),Shape=channels['Shape'])
     g.save((g.node('Constant3Vector',constant=u.LinearColor(0.995,0.995,0.995,1)),prop.MP_BASE_COLOR),
            (density,prop.MP_SUBSURFACE_COLOR),(emission,prop.MP_EMISSIVE_COLOR))
 
@@ -143,6 +144,8 @@ def liquid():
         CameraCm=g.node('CameraPositionWS'),WorldCm=g.node('WorldPosition'),OriginCm=g.vec('OriginCm',0,0,0,0),
         Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1),Medium=g.vec('Medium',193,377,0,0),
         Mist=g.vec('Mist',120,0,16,0),Drift=g.vec('Drift',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0),
+        Phase=g.vec('Phase',.99,.73,.49,0),FogPhase=g.vec('FogPhase',.986,.712,.479,0),
+        Transport=g.vec('Transport',0,0,0,0),
         Wind=g.vec('Wind',1,0,0,0),Flow=g.vec('Flow',0,0,0,0),Field=g.texture('Field','Sky/T_Weather'))
     rgb = g.shader('Scattered light','return Beam.rgb;',Beam=integral)
     alpha = g.shader('Lost direct light','return Beam.a;',1,Beam=integral)

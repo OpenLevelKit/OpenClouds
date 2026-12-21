@@ -45,6 +45,8 @@ bool FOpenCloudsOpticsTest::RunTest(const FString& Parameters)
     const auto Above = Sky->SampleWeather(High);
     TestEqual(TEXT("Clear above"),Above.LiquidGramsPerCubicMetre,0.);
     TestEqual(TEXT("Sun beam"),Above.LiquidSunTransmission,1.);
+    TestTrue(TEXT("Optically thick deck"),Above.ColumnDirect<1.e-6 && Above.ColumnDiffuse>0);
+    TestTrue(TEXT("Conserved flux"),FMath::IsNearlyEqual(Above.ColumnDiffuse+Above.ColumnReflected+Above.ColumnDirect,1.));
     TestTrue(TEXT("Observer inside"),Sky->SampleWeather(Sea+FVector(0,0,32000)).LiquidExtinctionPerMetre>0);
     Input.Liquid.bSurfaceFog = true;
     TestTrue(TEXT("Combined forecast"),Sky->SetForecast(Input,70));

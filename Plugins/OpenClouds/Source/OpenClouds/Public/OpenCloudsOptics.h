@@ -2,6 +2,7 @@
 // No dependency on Unreal, textures or renderer state. See Docs/Optics.md.
 #pragma once
 
+#include "OpenCloudsScattering.h"
 #include <algorithm>
 #include <cmath>
 
@@ -106,6 +107,17 @@ struct LiquidColumn
         const double cloud = IntegratedLayer((z1-base)/depth)-IntegratedLayer((z0-base)/depth);
         const double fog = IntegratedFog(z1/fogDepth)-IntegratedFog(z0/fogDepth);
         return std::max(0.,length/dz*(cloud*depth*extinction+fog*fogDepth*fogExtinction));
+    }
+    // Vertical column from the weather origin to space. With overlapping
+    // layers, approximate them by an extinction-weighted asymmetry factor.
+    SlabLight ColumnLight(const LiquidSettings& s, double sunZ) const
+    {
+        const double deckTau = extinction*depth;
+        const double fogTau = fogExtinction*fogDepth*IntegratedFog(1);
+        const double tau = deckTau+fogTau;
+        const double g = tau>0 ? (deckTau*LiquidPhase(s.radiusMicrons).MeanCosine() +
+            fogTau*LiquidPhase(s.fogRadiusMicrons).MeanCosine())/tau : 0;
+        return SolarBudget(tau,g,sunZ);
     }
     double SunTransmission(double z, double sunZ) const
     {
