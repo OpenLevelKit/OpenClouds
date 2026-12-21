@@ -7,6 +7,7 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/AutomationTest.h"
