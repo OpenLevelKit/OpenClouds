@@ -43,11 +43,11 @@ const FStill Stills[] =
     {TEXT("Clear"),Preset::Clear,0},
     {TEXT("Cumulus"),Preset::Cumulus,0},
     {TEXT("Drift"),Preset::Cumulus,140},
-    {TEXT("Growth"),Preset::StormFront,315,14,25,10,false,{-1720000,-806000,294000}},
-    {TEXT("Tower"),Preset::StormFront,990,14,25,10,false,{-1720000,-806000,294000}},
+    {TEXT("Growth"),Preset::StormFront,315,14,CloudLab::TowerView.Yaw,CloudLab::TowerView.Pitch,false,CloudLab::TowerEye},
+    {TEXT("Tower"),Preset::StormFront,990,14,CloudLab::TowerView.Yaw,CloudLab::TowerView.Pitch,false,CloudLab::TowerEye},
     {TEXT("Rain"),Preset::StormFront,990,14},
     {TEXT("Shelter"),Preset::StormFront,990,14,-119,17,true},
-    {TEXT("Anvil"),Preset::StormFront,1495,14,25,10,false,{-1720000,-806000,294000}},
+    {TEXT("Anvil"),Preset::StormFront,1495,14,CloudLab::TowerView.Yaw,CloudLab::TowerView.Pitch,false,CloudLab::TowerEye},
     {TEXT("Passing"),Preset::StormFront,1780,14},
     {TEXT("Sunset"),Preset::Cumulus,140,18.15,-72,13},
     {TEXT("Night"),Preset::Cumulus,130,0,-177,22},
@@ -155,7 +155,20 @@ void ACloudLabMode::Tick(float Seconds)
         const float Light = 0.058f+Sun*(1-0.55f*Mist);
         const FLinearColor Tint((0.24f+0.3f*Dusk)*Light,(0.34f-0.08f*Dusk)*Light,
                                 (0.47f-0.21f*Dusk)*Light,0.046f+0.035f*Mist);
-        Terrain->SetVectorParameterValue(TEXT("Climate"),Tint);
+        // The projected sky lacks atmosphere perspective on ground pixels.
+        // Let the far edge fade into the same overcast horizon.
+        FLinearColor Climate = Tint;
+        if (!Weather->UsesVolume())
+        {
+            auto L = [Sun](FLinearColor A,FLinearColor B){ return A+(B-A)*Sun; };
+            FLinearColor Clear = L({0.020f,0.034f,0.067f},{0.51f,0.74f,0.93f});
+            FLinearColor Cloud = L({0.011f,0.022f,0.052f},{0.31f,0.43f,0.57f});
+            Clear += (FLinearColor(.49f,.22f,.17f)-Clear)*Dusk;
+            const FLinearColor Sky = Clear+(Cloud*.37f-Clear)*Mist;
+            Climate += (Sky-Tint)*.85f;
+            Climate.A = .038f+.079f*Mist;
+        }
+        Terrain->SetVectorParameterValue(TEXT("Climate"),Climate);
     }
 }
 

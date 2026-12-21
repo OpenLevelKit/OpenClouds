@@ -32,7 +32,7 @@ int32 ButtonAt(double X, double Y)
 void ACloudLabMode::AimCamera()
 {
     if (bHighView)
-        Camera->SetActorLocationAndRotation(FVector(-1720000,-806000,294000),FRotator(10,25,0));
+        Camera->SetActorLocationAndRotation(CloudLab::TowerEye,CloudLab::TowerView);
     else
     {
         const double Hour = Weather->SampleWeather(Weather->GetActorLocation()).SolarHour;

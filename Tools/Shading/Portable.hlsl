@@ -37,7 +37,7 @@ float3 cloudTop = radiance*(1.12+rim)+shell*0.48;
 {
     // One curved height field per deck. Reproject at the estimated cloud front,
     // then compare the same field upsun at three scales for soft self-shadow.
-    float depth = lerp(Deck.y,min(1.9,Deck.y),max(Shape.x,Shape.y));
+    float depth = lerp(Deck.y,min(1.62,Deck.y),Precip.y);
     float dist = (max(0.22,Deck.x-Observer.z)+depth*0.42)/(0.11+0.89*mu);
     float2 uv = (Observer.xy+d.xy*dist)/Deck.z-Drift.xy;
     float2 axis = float2(-Wind.y,Wind.x);
@@ -47,7 +47,7 @@ float3 cloudTop = radiance*(1.12+rim)+shell*0.48;
     uv += (front.gb-0.5)*0.014*Optics.y;
     uv -= d.xy*(front.r-0.45)*0.042*Optics.y;
     float2 towardLight = lightVector.xy-d.xy*lightVector.z;
-    float2 ray = normalize(towardLight+0.0001)*0.019;
+    float2 ray = towardLight*rsqrt(max(0.004,dot(towardLight,towardLight)))*0.019;
     float2 fineUV = uv*3-Flow.xy;
     float4 a = Texture2DSampleLevel(Field,FieldSampler,uv,Mip);
     float4 b = Texture2DSampleLevel(Field,FieldSampler,fineUV,Mip);
@@ -70,24 +70,32 @@ float3 cloudTop = radiance*(1.12+rim)+shell*0.48;
     float gradient = lerp(soft,0.55*soft+0.45*micro,Optics.y);
     float density = saturate((field-threshold)*3.62+0.24);
     float direct = saturate(0.57+gradient-0.65*density-0.28*shade);
-    float3 scatter = lerp(shell*0.63,cloudTop,direct*direct);
+    // Preserve rolling relief under a continuous deck even when backlighting
+    // saturates. Reuse the short-wavelength sample for the ragged scud.
+    float relief = saturate(0.53 + (a.g-0.5)*0.75+(a.b-0.5)*0.31+
+                            gradient*0.82+(c.g-0.5)*0.32);
+    float3 underside = shell*lerp(0.35,0.85,relief);
+    float3 scatter = lerp(underside,cloudTop,direct*direct);
     scatter += (1-density)*radiance*(rim*0.42+0.075);
-    scatter *= (1-0.62*shade);
-    scatter = lerp(scatter,lerp(horizon,shell*0.56,shade),1-exp(-0.027*dist));
+    scatter *= (1-0.74*shade);
+    scatter = lerp(scatter,lerp(horizon,shell*0.37,shade),1-exp(-0.027*dist));
     through = 1-opacity;
     colour = opacity*scatter;
 }
-background = colour+through*background;
+// Do the distant horizon blend before the local cell, so the cloud and
+// rain can extend below the horizon when viewed from above their base.
+float3 fog = lerp(horizon,shell*0.37,shade);
+background = lerp(fog,colour+through*background,smoothstep(-0.015,0.075,d.z));
 colour = 0;
 through = 1;
 // Local tower only. Sample across the line of sight rather than horizontal
 // slices. This keeps the silhouette continuous as the view crosses the horizon.
-if (Shape.x+Shape.y>0 && d.z>-0.02 && Deck.w>0)
+if (Shape.x+Shape.y>0 && d.z>-0.45 && Deck.w>0)
 {
     float3 centre = float3(Cell.xy,Deck.x+Deck.y*0.49);
     float3 toCore = centre-Observer.xyz;
     float tMid = dot(toCore,d);
-    float tRadius = max(1.55/Cell.z,Deck.y*0.74);
+    float tRadius = max(1.85/Cell.z,Deck.y*0.82);
     float tStart = max(0,tMid-tRadius);
     float tEnd = max(0,tMid+tRadius);
     float tStep = (tEnd-tStart)/15.0;
@@ -106,10 +114,25 @@ if (Shape.x+Shape.y>0 && d.z>-0.02 && Deck.w>0)
             cells = 0.65*cells+0.35*Texture2DSampleLevel(Field,FieldSampler,
                 sampleUV*2+float2(0.024,-0.041)*place.z,0.5);
             // @Storm
-            float alpha = 1-exp(-tower*tStep*3.9*Optics.x);
+            float alpha = 1-exp(-tower*tStep*3.56*Optics.x);
             float lit = saturate(0.16+0.54*h+1.06*(cells.g-0.42)+0.12*profile+
                 0.38*dot(float3(rel,0.65*(h-0.36)),lightVector)+0.10*(1-tower));
-            float3 billow = lerp(shell*0.43,cloudTop,lit*lit*0.74);
+            float3 billow = lerp(shell*0.34,cloudTop,lit*lit*0.77);
+            // Multiple-scattered light gives way to blue-grey under the updraft.
+            // An observer underneath sees scud while distant viewers see the sides.
+            float under = (1-smoothstep(0.015,0.23,h))*saturate(2.5*d.z);
+            float textureLight = saturate(0.34+0.91*(cells.g-0.5)+0.45*(region.r-0.5));
+            billow = lerp(billow,shell*(0.065+0.21*textureLight),under*shade);
+            // A distant precipitation shaft shares the forecast's ground
+            // footprint. Integrate a soft vertical interval at each sample.
+            float spread = 0.09+0.5*tStep*abs(d.z);
+            float veil = (1-smoothstep(0.1,1,dot(rel,rel))) * Precip.x *
+                (1-smoothstep(Deck.x-spread,Deck.x+0.4+spread,place.z)) *
+                smoothstep(-spread,spread+0.1,place.z);
+            float curtain = (1-exp(-veil*tStep*(0.07+0.32*region.b))) * (1-shade);
+            billow = lerp(billow,shell*(0.38+0.44*region.r),curtain/(alpha+curtain+0.0001));
+            alpha += (1-alpha)*curtain;
+            billow *= lerp(1.0,0.52+0.30*textureLight,shade);
             colour += through*alpha*lerp(billow,horizon,1-exp(-0.009*t));
             through *= 1-alpha;
             if (through<0.009) break;
@@ -126,9 +149,7 @@ if (Precip.x>0)
     float threads = Texture2DSampleLevel(Field, FieldSampler,
         0.07*(XY+Wind.xy*0.21)-Drift.xy,Mip).b;
     float curtain = saturate((0.60+threads)*shower*Precip.x*distanceKm*0.24);
-    colour = lerp(colour,shell*0.64,curtain);
+    colour = lerp(colour,shell*(0.25+0.31*threads),curtain);
 }
-float3 fog = lerp(horizon,shell*0.37,shade);
-float3 skyColour = lerp(fog,colour,smoothstep(-0.015,0.075,d.z));
-skyColour = lerp(fog*0.14,skyColour,smoothstep(-0.22,-0.015,d.z));
+float3 skyColour = lerp(fog*0.14,colour,smoothstep(-0.32,-0.12,d.z));
 return max(0,skyColour+Shape.w*through*float3(0.55,0.66,0.95));

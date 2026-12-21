@@ -13,7 +13,8 @@ float rolls = lerp(region.r, region.g, 0.34*Optics.y);
 float sheet = lerp(rolls, 0.48*region.r+0.52*region.a, Optics.z);
 float threshold = 0.50+(0.5-Deck.w)*0.55;
 float cloud = (sheet-threshold)*1.58;
-float shallow = lerp(Deck.y,min(1.9,Deck.y),max(Shape.x,Shape.y));
+// The supporting deck stays shallow as the independent storm cell rises.
+float shallow = lerp(Deck.y,min(1.62,Deck.y),Precip.y);
 float altitude = (AltitudeKm-Deck.x)/shallow;
 float crest = 0.76+0.42*(region.g-0.5)*Optics.y;
 float trim = smoothstep(0.0,0.105,altitude)*(1.0-smoothstep(crest-0.2,crest+0.18,altitude));

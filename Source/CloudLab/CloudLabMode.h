@@ -9,6 +9,12 @@
 class AOpenCloudSky;
 class ACameraActor;
 
+namespace CloudLab
+{
+inline const FVector TowerEye(-1470000,1390000,306000);
+inline const FRotator TowerView(8,-43,0);
+}
+
 UCLASS()
 class ACloudLabMode : public AGameModeBase
 {

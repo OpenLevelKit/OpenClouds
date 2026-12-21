@@ -1,4 +1,5 @@
 """Author OpenClouds materials with the UE 5.9 editor Python commandlet."""
+import os
 from pathlib import Path
 import unreal as u
 
@@ -161,9 +162,8 @@ return (1-Visible)*Climate.rgb+0.43*Visible*(Rock+0.036)*Climate.rgb;
            (light,prop.MP_EMISSIVE_COLOR))
 
 
-volume()
-volume(True)
-skydome(False)
-skydome(True)
-shower()
-terrain()
+builders = dict(volume=volume, beer=lambda: volume(True), stars=lambda: skydome(False),
+                projection=lambda: skydome(True), rain=shower, terrain=terrain)
+selection = os.environ.get("OPENCLOUDS_MATERIALS", "all")
+for key in (builders if selection == "all" else selection.split(",")):
+    builders[key]()
