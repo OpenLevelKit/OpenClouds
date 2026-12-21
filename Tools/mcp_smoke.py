@@ -1,0 +1,135 @@
+"""Exercise native UE 5.9 MCP on a new disposable CloudLab editor process."""
+import atexit
+import json
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+VERSION = json.loads(Path("Plugins/OpenClouds/OpenClouds.uplugin").read_text())["VersionName"]
+
+if len(sys.argv) != 3 or Path(sys.argv[2]).resolve() != Path("CloudLab.uproject").resolve():
+    raise SystemExit("Use Tools/test_mcp.ps1")
+editor, project = sys.argv[1:]
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+
+log = Path("build/mcp.log")
+log.parent.mkdir(exist_ok=True)
+with log.open("wb") as output:
+    process = subprocess.Popen(
+        [editor, project, "-NoP4", "-unattended", "-NoCrashDialog", "-RenderOffscreen", "-nosound",
+         "-NoLiveCoding", "-ModelContextProtocolStartServer", "-stdout", "-FullStdOutLogOutput",
+         f"-ModelContextProtocolPort={port}"],
+        stdout=output, stderr=subprocess.STDOUT,
+    )
+
+@atexit.register
+def cleanup():
+    if process.poll() is None:
+        process.terminate()
+        process.wait(timeout=15)
+
+deadline = time.monotonic() + 240
+while time.monotonic() < deadline and process.poll() is None:
+    trace = log.read_text(errors="replace")
+    if f"Starting MCP server on port {port}" in trace and "Completed OnFilesLoaded.Broadcast" in trace:
+        break
+    time.sleep(0.2)
+else:
+    raise RuntimeError("Editor startup failed, see build/mcp.log")
+
+endpoint = f"http://127.0.0.1:{port}/mcp"
+headers = {"Content-Type":"application/json", "Accept":"application/json, text/event-stream"}
+sequence = 0
+def request(method,params):
+    global sequence
+    sequence += 1
+    body = dict(jsonrpc="2.0",method=method,params=params)
+    if not method.startswith("notifications/"):
+        body["id"]=sequence
+    req = urllib.request.Request(endpoint,json.dumps(body).encode(),headers)
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with local.open(req,timeout=90) as reply:
+        if reply.headers.get("Mcp-Session-Id"):
+            headers["Mcp-Session-Id"]=reply.headers["Mcp-Session-Id"]
+        if "id" not in body: return
+        raw = reply.read().decode()
+        if raw.startswith("event:") or raw.startswith("data:"):
+            raw = next(line[5:] for line in raw.splitlines() if line.startswith("data:"))
+        data = json.loads(raw)
+        if "error" in data: raise RuntimeError(data["error"])
+        return data["result"]
+
+init = request("initialize",dict(protocolVersion="2025-06-18",capabilities={},clientInfo=dict(name="CloudLab",version=VERSION)))
+headers["MCP-Protocol-Version"]=init["protocolVersion"]
+request("notifications/initialized",{})
+
+# Only edit a session tied to the disposable child. Keep the same session for
+# the entire run, including shutdown, regardless of how long the calls take.
+session = headers["Mcp-Session-Id"]
+for _ in range(50):
+    if process.poll() is not None:
+        raise RuntimeError("Disposable editor exited during MCP startup")
+    if f"Session initialized: {session}" in log.read_text(errors="replace"):
+        break
+    time.sleep(.1)
+else:
+    raise RuntimeError("Cannot confirm the MCP session in the disposable editor log")
+
+def call(name, **kwargs):
+    if process.poll() is not None or headers.get("Mcp-Session-Id")!=session:
+        raise RuntimeError("Lost the disposable editor session")
+    for _ in range(25):
+        reply = request("tools/call",dict(name=name,arguments=kwargs))
+        # The server explicitly declined the call before executing it.
+        if not (reply.get("isError") and "running a slow task" in str(reply) and
+                "This call made no changes" in str(reply)):
+            return reply
+        time.sleep(.2)
+    raise RuntimeError("Editor still busy")
+
+def invoke(name, *, editor_app=False, **kwargs):
+    toolset = "EditorToolset.EditorAppToolset" if editor_app else "OpenCloudsEditor.OpenCloudsToolset"
+    reply = call("call_tool", toolset_name=toolset, tool_name=name, arguments=kwargs)
+    if reply.get("isError"):
+        raise RuntimeError(reply)
+    return reply.get("structuredContent", {}).get("returnValue")
+
+
+def check(value, label):
+    if not value:
+        raise RuntimeError(f"Failed {label}. Inspect the local disposable session.")
+
+
+origin = dict(x=0, y=0, z=0)
+storm = dict(preset="StormFront", stormSeconds=1800, cellRadiusKm=4.6, windMetresPerSecond=8)
+before = invoke("ListClouds")
+check(not before, "empty test map")
+peak = invoke("PlanClouds", forecast=storm, seconds=990, offset=origin)
+check(peak["weather"]["rainMmPerHour"] == 36, "peak rain")
+check(invoke("PlanClouds", forecast=storm, seconds=200, offset=origin)["weather"]["rainMmPerHour"] == 0,
+      "dry growth")
+check(invoke("PlanClouds", forecast=storm, seconds=-1, offset=origin).get("error"), "negative seek")
+check(invoke("ListClouds") == before, "planning does not create a sky")
+preview = invoke("PreviewClouds", forecast=storm, seconds=990)
+check(preview["id"] and preview["bPreview"], "transient sky created")
+key = preview["id"]
+shelter = invoke("SampleClouds", id=key, seconds=990, position=origin, exposure=0)
+check(shelter["weather"]["rainMmPerHour"] == 0, "sheltered point")
+outside = invoke("SampleClouds", id=key, seconds=990, position=dict(x=0,y=700000,z=0))
+check(outside["weather"]["rainMmPerHour"] == 0, "outside cell")
+check(invoke("ApplyClouds", id=key, forecast=storm, seconds=-1).get("error"), "refuse invalid update")
+check(invoke("ListClouds")[0]["seconds"] == 990, "previous clock preserved")
+next_sky = invoke("ApplyClouds", id=key, forecast=dict(preset="Nimbostratus"), seconds=85)
+check(next_sky["weather"]["rainMmPerHour"] == 7 and next_sky["seconds"] == 85, "replace forecast")
+check(not invoke("DiscardClouds", id=key+"-missing"), "wrong ID")
+check(invoke("DiscardClouds", id=key), "remove only tool preview")
+check(invoke("ListClouds") == before, "scene restored")
+invoke("ExitEditor", editor_app=True, bDiscardUnsavedChanges=True)
+if process.wait(timeout=90):
+    raise RuntimeError("Editor exited with errors, see build/mcp.log")
+print("Verified six native Unreal MCP tools, weather samples, validation and preview cleanup.")

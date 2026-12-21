@@ -1,0 +1,26 @@
+# OpenClouds automation
+
+OpenClouds is free MIT software. Copy the complete plugin folder into an Unreal Engine 5.9 project and rebuild the editor target. The editor module registers `OpenCloudsEditor.OpenCloudsToolset` with Toolset Registry. Use your editor's local MCP server. Inspect the live tool schemas before calling anything. The [machine-readable index](mcp-tools.json) summarizes names and access modes. The runtime and packaged games do not start an MCP server.
+
+| Tool | Purpose |
+| --- | --- |
+| ListClouds | Read live skies and origin samples in Play or the current editor world. |
+| PlanClouds | Read a proposed forecast at an offset in centimetres, without creating an actor. |
+| SampleClouds | Read an existing sky by Id at any time and world position in centimetres without seeking. |
+| PreviewClouds | Create a transient preview in an editor level with no placed OpenCloudSky, outside Play. |
+| ApplyClouds | Change the forecast and elapsed time on the specified editor actor outside Play. Placed actors support Undo. |
+| DiscardClouds | Remove only the matching transient preview outside Play. |
+
+Use the exact Id returned by ListClouds or PreviewClouds. A preview is temporary. Replacing a preview invalidates its old Id. ApplyClouds changes the entire forecast, so carry through every setting you want to retain. The tools never save a level. Use a blank test level without another sky, directional light or atmosphere when previewing.
+
+## Try a read-only check
+
+> Find the OpenClouds editor tools and inspect their schemas. Use PlanClouds on StormFront with a 1,800 second duration, a 4.6 km radius and wind at 8 m/s. Sample the origin at 200 and 990 seconds. At the later time also sample 700,000 cm north and the origin under full shelter. Return rain in mm/h, the base and top in km and the solar hour. Leave actors, clocks and files untouched.
+
+At the origin expect 0 then 36 mm/h. With exposure zero or the offset above expect 0 at the peak. The origin sample is at the centre of the downpour at 55% of the timeline.
+
+## Try an editor preview
+
+> In a blank level, list skies. Stop if a placed sky exists or Play is active. Use PreviewClouds for the storm at 990 seconds and keep the returned Id. Use SampleClouds to check its end at 1,800 seconds. Confirm that the original preview time is unchanged. Use ApplyClouds on that preview only to see Nimbostratus at 85 seconds. Then use DiscardClouds on the preview Id and verify that the original list is restored. Do not save.
+
+Run `./Tools/test_mcp.ps1` after `./Tools/test_engine.ps1` to exercise a new disposable editor session. The script verifies it owns the session before any writes. Refresh the metadata after a tool change with `python Tools/tool_index.py --write`.

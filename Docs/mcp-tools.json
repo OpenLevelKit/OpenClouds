@@ -1,0 +1,36 @@
+{
+  "toolset_name": "OpenCloudsEditor.OpenCloudsToolset",
+  "discovery": "Inspect live schemas in Unreal MCP before calling a tool.",
+  "tools": [
+    {
+      "name": "ListClouds",
+      "access": "Read",
+      "description": "Read live skies and origin samples in Play or the current editor world."
+    },
+    {
+      "name": "PlanClouds",
+      "access": "Read",
+      "description": "Read a proposed forecast at an offset in centimetres, without creating an actor."
+    },
+    {
+      "name": "SampleClouds",
+      "access": "Read",
+      "description": "Read an existing sky by Id at any time and world position in centimetres without seeking."
+    },
+    {
+      "name": "PreviewClouds",
+      "access": "Write",
+      "description": "Create a transient preview in an editor level with no placed OpenCloudSky, outside Play."
+    },
+    {
+      "name": "ApplyClouds",
+      "access": "Write",
+      "description": "Change the forecast and elapsed time on the specified editor actor outside Play. Placed actors support Undo."
+    },
+    {
+      "name": "DiscardClouds",
+      "access": "Write",
+      "description": "Remove only the matching transient preview outside Play."
+    }
+  ]
+}
