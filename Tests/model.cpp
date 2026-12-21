@@ -1,4 +1,5 @@
 #include "OpenCloudsForecast.h"
+#include "CloudNoise.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -13,6 +14,25 @@ Frame At(const Settings& settings, double seconds)
     Frame f;
     assert(Evaluate(settings,seconds,f));
     return f;
+}
+
+void NoiseBasis()
+{
+    using namespace OpenClouds::Noise;
+    for (auto sample : {Shape,Weather})
+    {
+        double sum = 0, squares = 0;
+        for (int i = -4096; i < 4096; ++i)
+        {
+            const Point q{0.0034*i,0.0042*i,0.00005*i};
+            const Pixel a = sample(q), b = sample(q+Point{1,-1,2});
+            assert(a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a);
+            sum += a.r/255.;
+            squares += a.r*a.r/(255.*255.);
+        }
+        const double mean = sum/8192, variance = squares/8192-mean*mean;
+        assert(mean > 0.4 && mean < 0.6 && variance > 0.004 && variance < 0.04);
+    }
 }
 
 void SunAndClock()
@@ -107,8 +127,9 @@ void ProfilesAndInvalidInputs()
 
 int main()
 {
+    NoiseBasis();
     SunAndClock();
     Front();
     ProfilesAndInvalidInputs();
-    std::cout << "Passed forecast, solar clock, local rain, replay and invalid input tests.\n";
+    std::cout << "Passed periodic texture, forecast, solar clock, local rain, replay and invalid input tests.\n";
 }

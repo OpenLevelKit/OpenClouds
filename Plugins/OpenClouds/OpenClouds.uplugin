@@ -1,0 +1,21 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0-dev",
+  "FriendlyName": "OpenClouds",
+  "Description": "Layer volumetric clouds, preview the solar cycle and sample local rainfall from a repeatable storm.",
+  "CreatedBy": "OpenLevelKit",
+  "CreatedByURL": "https://openlevelkit.dev/",
+  "DocsURL": "https://github.com/OpenLevelKit/OpenClouds",
+  "Category": "World Creation",
+  "CanContainContent": true,
+  "IsExperimentalVersion": true,
+  "Modules": [
+    { "Name": "OpenClouds", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "OpenCloudsEditor", "Type": "Editor", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "ProceduralMeshComponent", "Enabled": true },
+    { "Name": "ToolsetRegistry", "Enabled": true, "TargetAllowList": ["Editor"] }
+  ]
+}
