@@ -104,6 +104,10 @@ Largest absolute error in direct transmission, in percentage points, against an 
 | Mobile Preview | Fog | 25.55 | 1.27 |
 | Mobile Preview | Cap | 50.43 | 1.08 |
 
+**Reproduce the 192 fog readings in the website chart.** Install Pillow and run `python Tools/horizon.py` without Unreal. Each row lists the integral, the original reading and the revised reading as percentages. For the 30 km panel, row −6 gives 92.66%, 67.11% and 92.30%. We use the luminous targets above, their [unlit partners and clear references](../Tests/Horizon), and the same pixel and gamma calculation as the full test.
+
+The four control images and the two bright images use pixels [1088, 1904) × [448, 632) from the 1920 × 1080 captures. Both passes had identical clear crops. To repeat the original measurement use this revision of the test scene in a separate checkout with `M_LiquidPath.uasset` from tag `v0.2.0-wasm.1`. The optical check will report the high errors. For comparison use an unmodified checkout at the current revision. Keep the raw capture directories private.
+
 The inputs deliberately stress the numerical limits of a smooth game profile. This measures integration and image readback. It does not measure real sight distances, head-mounted displays or phone hardware. Crossing a textured layer, temporal filtering and camera exposure can all change what a player sees.
 
 ## Check against other clouds

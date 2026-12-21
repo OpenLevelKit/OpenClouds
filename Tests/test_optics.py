@@ -1,5 +1,6 @@
 """Exercise the telephoto meter independently of Unreal and Pillow."""
 from contextlib import redirect_stdout
+from importlib.util import find_spec
 import io
 from math import exp, radians, tan
 from pathlib import Path
@@ -12,6 +13,19 @@ import check_optics as optics
 
 
 class HorizonTests(unittest.TestCase):
+    @unittest.skipUnless(find_spec("PIL"), "Install Pillow for the recorded chart")
+    def test_reference_crops_show_reduced_band_errors(self):
+        from horizon import meter
+        data = meter()
+        self.assertEqual(data["columns"], ["reference", "before", "after"])
+        self.assertEqual([p["metres"] for p in data["panels"]], [14000, 20000, 30000])
+        for panel in data["panels"]:
+            rows = panel["rows"]
+            self.assertEqual(len(rows), 64)
+            self.assertGreater(max(abs(a - b) for a, b, _ in rows), 10)
+            self.assertLess(max(abs(a - c) for a, _, c in rows), 2)
+        self.assertEqual(data["panels"][-1]["rows"][26], [92.66, 67.11, 92.30])
+
     def test_horizontal_limit_and_elevation_sign(self):
         for name, extinction in (("Shelf", .25 * (4/1600)**2 * (3 - 2 * 4/1600)),
                                  ("Cap", .4 * (.2/45)**2 * (3 - 2 * .2/45))):

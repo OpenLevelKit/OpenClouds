@@ -62,11 +62,15 @@ def bank_reference(i, r, slant):
 
 
 def distant_contrast(folder, name):
+    off, on = (frame(folder, name + str(k)) for k in range(2))
+    return target_rows(off, on, name)
+
+
+def target_rows(off, on, name, first_panel=0, crop_left=0):
     # Look along each of 64 adjacent rows. Averaging rows together can
     # hide a bright or dark band next to the horizon.
-    off, on = (frame(folder, name + str(k)) for k in range(2))
-    for panel in range(len(FAR_RANGES)):
-        x = round((0.08 + 0.14 * panel) * on.width)
+    for panel in range(first_panel, len(FAR_RANGES)):
+        x = round((0.08 + 0.14 * panel) * 1920) - crop_left
         bounds = (x - 16, on.height // 2 - 32, x + 16, on.height // 2 + 32)
         a, b = (im.crop(bounds).getchannel("G") for im in (off, on))
         require(max(a.getextrema()[1], b.getextrema()[1]) < 255, f"{name} target clipped")
