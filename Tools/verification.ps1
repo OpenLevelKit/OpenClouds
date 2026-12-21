@@ -20,6 +20,12 @@ function Invoke-CloudLabVerification {
         }
     }
 
+    function Assert-VerificationParents([string]$From) {
+        for ($Dir=$From; $Dir -cne $Base; $Dir=[IO.Path]::GetDirectoryName($Dir)) {
+            Assert-VerificationDirectory $Dir
+        }
+    }
+
     Assert-VerificationDirectory $Base
     # Exclusive creation. A collision must fail before entering the cleanup block.
     New-Item -ItemType Directory -Path $Run | Out-Null
@@ -88,15 +94,32 @@ function Invoke-CloudLabVerification {
                 $Entry=$Plan.Pop()
                 $Parent=[IO.Path]::GetDirectoryName($Entry.FullName)
                 if ($LastParent -cne $Parent) {
-                    for ($Dir=$Parent; $Dir -cne $Base; $Dir=[IO.Path]::GetDirectoryName($Dir)) {
-                        Assert-VerificationDirectory $Dir
-                    }
+                    Assert-VerificationParents $Parent
                     $LastParent=$Parent
                 }
                 if ($Entry -is [IO.DirectoryInfo]) {
                     [IO.Directory]::Delete($Entry.FullName,$false)
                 } else {
-                    [IO.File]::Delete($Entry.FullName)
+                    # A child process can keep a log handle briefly after the
+                    # build exits. Retry only Windows sharing/lock violations.
+                    for ($Attempt=0; ; $Attempt++) {
+                        try {
+                            [IO.File]::Delete($Entry.FullName)
+                            break
+                        } catch {
+                            $ErrorCode=$_.Exception.GetBaseException().HResult
+                            if ($Attempt -ge 5 -or $ErrorCode -notin 0x80070020,0x80070021) { throw }
+                            Start-Sleep -Milliseconds (100 * ($Attempt+1))
+                            Assert-VerificationParents $Parent
+                            $Retry=Get-Item -LiteralPath $Entry.FullName -Force
+                            if ($Retry.PSIsContainer -or $Retry.LinkType -or
+                                ($Retry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                                $Retry.FullName -cne $Entry.FullName -or
+                                $Retry.CreationTimeUtc -ne $Entry.CreationTimeUtc) {
+                                throw 'Verification file changed during cleanup. Stopping.'
+                            }
+                        }
+                    }
                 }
             }
         } finally {

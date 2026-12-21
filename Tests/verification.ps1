@@ -44,3 +44,32 @@ foreach ($Case in 'success','failed','protected') {
     if (Test-Path -LiteralPath $Run) { throw "Leftover test directory for $Case" }
     Write-Output "Verification workspace check passed ($Case)"
 }
+
+# Simulate a late Windows log writer. The test owns both the process-local
+# stream and the test folder. No launcher, child process or user log is used.
+if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+    $Writer=[powershell]::Create()
+    $State=@{}
+    try {
+        Invoke-CloudLabVerification -Command {
+            param($Work)
+            $State.Path=$Work
+            [IO.Directory]::CreateDirectory("$Work/Cache") | Out-Null
+            $State.Handle=[IO.File]::Open("$Work/Cache/test.log",'CreateNew','Write','Read')
+            $null=$Writer.AddScript({
+                param($Handle)
+                Start-Sleep -Milliseconds 300
+                $Handle.Dispose()
+            }).AddArgument($State.Handle)
+            $State.Pending=$Writer.BeginInvoke()
+        }
+        $null=$Writer.EndInvoke($State.Pending)
+        if ($Writer.HadErrors -or (Test-Path -LiteralPath (Split-Path -Parent $State.Path))) {
+            throw 'Transient log lock left a verification workspace.'
+        }
+    } finally {
+        $Writer.Dispose()
+        if ($State.Handle) { $State.Handle.Dispose() }
+    }
+    Write-Output 'Verification workspace check passed (transient log lock)'
+}
