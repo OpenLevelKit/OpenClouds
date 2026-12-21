@@ -1,10 +1,16 @@
 # OpenClouds for Unreal Engine 5.9
 
-**Free, open source volumetric clouds, day and night lighting, and local rain for Unreal Engine 5.9.** Grow a thunderhead from a fair-weather deck, look up from beneath it or sample the rain crossing a river. OpenClouds is an experimental [MIT](LICENSE) plugin from [OpenLevelKit](https://openlevelkit.dev/). Personal and commercial projects are free. Sponsorship is optional.
+**Free, open source volumetric clouds, fog, day and night lighting, and local rain for Unreal Engine 5.9.** Fly through a marine cloud deck, watch fog move down a runway or sample the rain crossing a river. OpenClouds is an experimental [MIT](LICENSE) plugin from [OpenLevelKit](https://openlevelkit.dev/). Personal and commercial projects are free. Sponsorship is optional.
 
-![Gold sunlight through the lower cloud deck over the valley in CloudLab](Docs/Views/Sunset.webp)
+![A wing emerges into evening light above a textured bank of clouds in CloudLab](Docs/Views/Flight.webp)
 
-[Play CloudLab](https://openlevelkit.dev/play/cloudlab/?scene=tower) · [Watch the native storm](https://openlevelkit.dev/plugins/openclouds/#storm) · [Build locally](#run-cloudlab) · [Use the plugin](#install-the-plugin) · [Weather controls](Docs/Weather.md) · [MCP guide](Docs/Automation.md) · [Research and videos](Docs/Research.md) · [WebGPU](Docs/Web.md)
+[Fly CloudLab](https://openlevelkit.dev/play/cloudlab/?scene=flight) · [Try the fog bank](https://openlevelkit.dev/play/cloudlab/?scene=fog) · [Watch the native flight](https://openlevelkit.dev/plugins/openclouds/#flight) · [Watch the native storm](https://openlevelkit.dev/plugins/openclouds/#storm) · [Build locally](#run-cloudlab) · [Use the plugin](#install-the-plugin) · [Weather controls](Docs/Weather.md) · [MCP guide](Docs/Automation.md) · [Research and videos](Docs/Research.md) · [WebGPU](Docs/Web.md)
+
+## Fly through a cloud based on aircraft measurements
+
+[Scrub a native climb](https://openlevelkit.dev/plugins/openclouds/#flight) or fly the WebGPU loop. Read the altitude, liquid water content and reference optical range. The cloud starts at 193 m and reaches 570 m before texture relief. Hold an altitude in the middle and look along the wing. Then switch to the runway and compare the near paint with the lights in the distance.
+
+The [liquid model](Docs/Optics.md) takes water mass and droplet size as inputs. We checked it against 3,853 single-layer profiles from Cabauw, then tested direct transmission on seven targets in Unreal. [Scattering and ground light](Docs/Scattering.md) explains the angular fit and why the ground brightness estimate is less reliable than a simple beam test.
 
 ## One storm, two views
 
@@ -16,10 +22,10 @@ Both cameras are set to 990 weather seconds. The cell is centred on the valley. 
 
 [Scrub the native time-lapse](https://openlevelkit.dev/plugins/openclouds/#storm) to follow the complete 30-minute front. The graph shows rain on the valley floor at each frame. [CloudLab in WebGPU](https://openlevelkit.dev/play/cloudlab/?scene=rain) gives you camera and weather controls with a projected sky.
 
-- Start with any of the ten cloud genera, clear skies or a travelling storm. Adjust wind, shear, base, thickness and coverage. Seek a seed and time to reproduce a weather state.
+- Choose from ten cloud genera, clear skies, a travelling storm, a marine layer and coastal fog. Adjust wind, shear, base, thickness and coverage. Seek a seed and time to reproduce a weather state.
 - Use Unreal's Volumetric Cloud and Sky Atmosphere components on desktop. Choose a projected sky for lower budgets and WebGPU. Both use the same weather function and authored fields.
 - Set latitude, day of year and solar hour. Vary the length of the day independently from the timing of the cell. In-cloud flashes are opt-in.
-- Read wind, shade and local rainfall in Blueprints, C++ or six native Unreal editor tools. Connect a water gauge or vegetation without making either plugin a dependency.
+- Read wind, shade, sight-line transmission and local rainfall in Blueprints, C++ or seven native Unreal editor tools. Connect a water gauge or vegetation without making either plugin a dependency.
 - Inspect [the visual checks and timing method](Docs/Performance.md) before choosing a quality tier. Browser playback uses the projection path.
 
 ## Run CloudLab
@@ -35,18 +41,21 @@ $ue = & ./Tools/engine.ps1
 & "$ue/Engine/Binaries/Win64/UnrealEditor.exe" (Resolve-Path CloudLab.uproject).Path -game
 ```
 
-Set `UE_59_ROOT` locally if auto-detection fails. You can also open the project in the editor and press Play. Use `-CloudRain`, `-CloudTower`, `-CloudSunset` or `-CloudNight` to start from another view. Add `-CloudProjection` to compare the portable renderer on desktop.
+Set `UE_59_ROOT` locally if auto-detection fails. You can also open the project in the editor and press Play. Use `-CloudFlight`, `-CloudFog`, `-CloudRain`, `-CloudTower`, `-CloudSunset` or `-CloudNight` to start from another view. Add `-CloudProjection` to compare the portable renderer on desktop.
 
 | Input | What to try |
 | --- | --- |
-| Left / right or Previous / Next | Cycle through all twelve skies. |
+| Left / right or Previous / Next | Cycle through all fourteen skies. |
 | R or Rain | Jump to peak rainfall. |
-| B or Tower | See the storm from above. Return to the valley with the same control. |
-| Drag the time strip, or up / down | Hold a time or explore growth and decay. Dragging pauses playback. |
+| B | Switch between the tower and valley on the ground. In flight, toggle billows to see the reference deck at the same position. |
+| F or Flight | Enter a 192-second flight loop at 3× speed. Use F again to land. |
+| Up / down in flight | Climb or descend, then hold altitude. Home or scrubbing returns to the route. |
+| G or Fog | Toggle low fog with the current sky. |
+| Drag the time strip, or up / down on the ground | Inspect the flight or weather clock. Dragging pauses playback. |
 | Space | Pause the weather clock and visible drops, or resume. |
 | N or Light | Switch between daylight, sunset and moonlight. |
 | T or Day cycle | Run or hold the sun while the storm moves. |
-| E or Shelter | Suppress streaks at the camera without changing the storm over the landscape. |
+| E | Toggle the wing in flight, send a fog bank through the airfield, or take shelter in rain. |
 | Drag the sky or use W A S D | Look around. |
 | H, V, Q | Hide the toolbar, switch renderer where supported, cycle quality. |
 
@@ -69,12 +78,14 @@ The runtime depends on the engine and Procedural Mesh Component. The editor modu
 
 ## Ask an agent
 
+> Use PlanClouds and PlanCloudPath to estimate how far I can see from the wing at 390 m in MarineLayer. Compare a horizontal 100 m path with a climb of 100 m. Report the difference in direct transmission, and what texture relief or an obstruction could change. Leave my map untouched.
+
 > Read the OpenClouds skill. Without changing my level, use PlanClouds to compare a StormFront at 200, 990 and 1,780 seconds at the origin. Then move the sample 7 km away and repeat at 990 seconds. Show me which points receive rain and how many litres would fall on a 100 m² pond in one minute at the peak rate.
 
 Read the [agent skill](.agents/skills/openclouds/SKILL.md), [tool index](Docs/mcp-tools.json) and [editor safety notes](Docs/Automation.md). The separate [Pinewater Valley](https://github.com/OpenLevelKit/Showcase) project demonstrates integration across the kit.
 
 ## Scope and contributions
 
-This is a real-time rendering and gameplay model with a prescribed cell life cycle. There is no meteorological fluid solver, live weather data, automatic watershed simulation or network replication. The projection is intended for outdoor views. It has no native volumetric shadow map. The local streak field follows one camera. See [Weather](Docs/Weather.md) for further limits. Engine code and packaged games have [separate terms](Docs/CloudLab-Terms.txt). See the [sample credits](Docs/Credits.md).
+This is a real-time rendering and gameplay model with a prescribed cell life cycle. There is no meteorological fluid solver, live weather data, automatic watershed simulation or network replication. The projection is intended for outdoor views. It has no native volumetric shadow map. Near-camera rain is separate for each local player. The sky and lighting rig remain shared. See [Weather](Docs/Weather.md) for further limits. Engine code and packaged games have [separate terms](Docs/CloudLab-Terms.txt). See the [sample credits](Docs/Credits.md).
 
 Contributions from people and AI agents are welcome. Follow [AGENTS.md](AGENTS.md). Include matching cameras, weather times and tests for rendering changes. Use original or redistributable assets with documented origins. Keep build outputs, private logs and machine details out of pull requests.

@@ -2,6 +2,16 @@
 
 In CloudLab, press **R** for a passing storm. The camera is under the cell. Press **B** to look across the cell's path from 3.06 km up. Drag the strip to 55%, then towards the end. Watch the central updraft fade while the upper ice shelf remains. Press **B** again to return to the same time in the valley.
 
+## Cross a low deck
+
+Launch [Flight](https://openlevelkit.dev/play/cloudlab/?scene=flight) or press **F**. Look across the wing and drag the strip. The [route](../Source/CloudLab/CloudRoute.h) banks around a 1,560 m radius turn at about 51 m/s horizontally. The eye descends from 850 m to 70 m, then climbs through the layer. One 192-second circuit takes 64 real seconds. Adjust altitude with **Up** and **Down**. **Home** resumes the scripted climb or descent. Use **E** to hide the wing. Toggle **B** or **Billows** to compare the textured deck against the same flight through the unperturbed profile. This is a camera path with a procedural wing, without flight controls or collision physics.
+
+The display samples the [reference column](Optics.md) at the camera. Local optical range describes the distance to 5% transmission if that density continued. Textured clouds contain holes and billows. For a finite path, including one that leaves the layer, query **Sample Liquid Path**. “No limit” means the flat column has zero extinction at this height. You can still be inside a billow, and the ray ahead can enter denser air.
+
+![A foggy runway with the nearest markings still visible](Views/Fog.webp)
+
+Start [Fog](https://openlevelkit.dev/play/cloudlab/?scene=fog) to look along the strip. Switch fog with **G**. Use **E** for a moving bank. Its centre passes the camera at 750 weather seconds. Scrub to compare the onset, peak and clearing from a fixed position. The 25 m intervals help show how the nearer objects keep their contrast.
+
 ## Pick a layer
 
 These [profile values](../Plugins/OpenClouds/Source/OpenClouds/Public/OpenCloudsForecast.h) are artistic starting points for a temperate valley. Real cloud classifications involve structure as well as altitude. The [research notes](Research.md) link the observations and references.
@@ -20,8 +30,12 @@ These [profile values](../Plugins/OpenClouds/Source/OpenClouds/Public/OpenClouds
 | Cumulus | 1.17–3.35 | Rounded, bright daytime lobes |
 | Cumulonimbus | 0.74–12.24 | A mature cell with local rain |
 | StormFront | Changes with age | A single moving life cycle |
+| MarineLayer | 0.193–0.570 | Liquid water profile with adjustable relief |
+| CoastalFog | Surface–0.120 | Uniform or localized fog with clear sky above |
 
-Use **Cover Bias** to open gaps or fill them. **Altitude Scale** moves the base. **Depth Scale** changes thickness. **High Cover Scale** adjusts the optional secondary layer between 7.3 and 8.7 km, independently of the main cloud. The reported main base and top describe the envelope. Individual rays can miss the cloud. A clear profile has no optical density.
+The two liquid presets use **Liquid** settings. Enter their heights in metres, water path in g/m², fog concentration in g/m³ and droplet radii in µm. **Surface Fog** adds the low layer to any preset. The marine layer uses its own height and water path in place of the artistic scale and cover controls. The reported deck for CoastalFog is empty. Read fog parameters for its height.
+
+For artistic layers, use **Cover Bias** to open gaps or fill them. **Altitude Scale** moves the base. **Depth Scale** changes thickness. **High Cover Scale** adjusts the optional secondary layer between 7.3 and 8.7 km, independently of the main cloud. The reported main base and top describe the envelope. Individual rays can miss the cloud. A clear profile has no optical density.
 
 ## Set direction, time and scale
 
@@ -71,6 +85,8 @@ Use the receiving area and actual elapsed hydrological time. Litres equal `rateM
 | --- | --- | --- |
 | Clouds | Unreal Volumetric Cloud, a 128³ procedural field and a separate 2D weather map | A lit weather layer, separate cirrus and up to 15 samples through the nearby tower |
 | Light | Sky Atmosphere, two directional lights, optional cloud shadows and real-time sky capture | Analytic sky, changing light and shade, no volumetric cloud shadow map |
+| Marine layer | Textured 3D density in the native volume | Scene-depth integration with 10, 18 or 30 intervals depending on quality |
+| Fog | Scene-depth integration to the first opaque surface | Same optical calculation |
 | Rain | Streaks plus a low participating medium | Streaks plus projected curtains |
 | Best view | Ground, aerial and cloud crossings | Outdoor scenes and distant cells |
 

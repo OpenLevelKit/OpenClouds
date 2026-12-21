@@ -28,6 +28,10 @@ The [5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/un
 - [NVIDIA's rain study](https://developer.download.nvidia.com/SDK/10/direct3d/Source/rain/doc/RainSDKWhitePaper.pdf) splits movement, sprite expansion and shading. Keep a bounded local streak field and shade far rain as a continuous curtain. A static octahedral atlas fits distant trees. A storm changes shape and transmittance with every frame, so its distant representation also needs to respond to time, wind and lighting.
 - [An Epic forum discussion on rain](https://forums.unrealengine.com/t/the-most-efficient-way-to-create-rain-particles/459742) highlights the problem of indoor exposure. Keep shelter explicit and separate from weather at the ground. Do not infer collision or hydrology from the number of visible streaks.
 
+## Flight and fog
+
+[Liquid optics](Optics.md) links the MASE and C-FOG observations to the model parameters. It also describes the ACTRIS Cloudnet profile tests and the visible targets in Unreal. [Scattering](Scattering.md) compares the angular distribution against a numerical droplet calculation and ground brightness against independent Cabauw BSRN observations. Use these tests to distinguish changes to density, light transport and the final display.
+
 ## Public feature survey
 
 These are advertised capabilities, not performance or compatibility tests of competing products.

@@ -1,6 +1,6 @@
 ---
 name: openclouds
-description: Install, measure and automate the free MIT OpenClouds Unreal Engine 5.9 plugin. Use for CloudLab, volumetric clouds, weather timelines, WebGPU, local rain, OpenWater integration or editor MCP.
+description: Install, measure and automate the free MIT OpenClouds Unreal Engine 5.9 plugin. Use for CloudLab, volumetric clouds, flight, fog, visibility, weather timelines, WebGPU, local rain, OpenWater integration or editor MCP.
 ---
 
 # OpenClouds
@@ -15,12 +15,14 @@ A default StormFront runs for 1,800 weather seconds. Check a dry origin at 200, 
 
 Use PlanCloudPath for geometric segments through the [reference column](../../../Docs/Optics.md). StartCm and EndCm are relative to the proposed origin. Check bValid and which layers are active. A CoastalFog horizontal path of 33,636 cm at height 200 cm should pass about 5% of direct light. This estimate excludes solids, decorative density noise, rain, ice and artistic decks. Report local optical range in metres. Zero indicates no finite liquid limit.
 
+For a flight, compare paths from 39,000 cm upwards and along the wing. Read [the lighting limits](../../../Docs/Scattering.md). LiquidSunTransmission is a direct ray from the sample. ColumnDirect, ColumnDiffuse and ColumnReflected describe the full column at the sample’s horizontal position. Never use the display brightness or a weather sample to assert a clear path through solid objects. Use a trace where appropriate. For local games, SetPlayerRainExposure scales streaks for one player without changing hydrology or the shared sky.
+
 ## Preview and edit
 
 Use a blank editor level for a transient PreviewClouds session, outside Play. DiscardClouds requires the matching preview Id. Before editing a placed actor confirm the user's target and intended change. ApplyClouds replaces the whole forecast. Preserve the other settings and report the previous and resulting values. Use Undo to reverse an edit. Saving a map or publishing source requires authorization. Keep editor tools out of the game runtime.
 
 ## Check a contribution
 
-Run `./Tools/test.ps1` for portable math, `./Tools/test_engine.ps1` for engine changes and `./Tools/test_mcp.ps1` for editor tools. Run `python Tools/tool_index.py` to check the public index. For rendering compare the [fixed views](../../../Docs/Performance.md) and matched frame costs. Inspect exposed and sheltered cameras. Check that the weather map keeps four linear channels. Compare its cooked size and the same 22 views per renderer before accepting a new texture format. Verify [browser builds](../../../Docs/Web.md) on both WebGPU tiers. A projection screenshot is evidence only for the projection. Include units and the exact renderer in observations.
+Run `./Tools/test.ps1` for portable math, `./Tools/test_engine.ps1` for engine changes and `./Tools/test_mcp.ps1` for editor tools. Run `python Tools/tool_index.py` to check the public index. For rendering compare the [fixed views](../../../Docs/Performance.md) and matched frame costs. Inspect exposed and sheltered cameras. Check that the weather map keeps four linear channels. Compare its cooked size and the same 22 views per renderer before accepting a new texture format. Add the flight, optical target and split-screen checks for the affected views. Confirm that the close-up capture flag is reported separately from normal game performance. Verify [browser builds](../../../Docs/Web.md) on both WebGPU tiers. A projection screenshot is evidence only for the projection. Include units and the exact renderer in observations.
 
 Follow [AGENTS.md](../../../AGENTS.md). Keep integrations in Showcase and update its tested public pin. Open or update one companion OpenLevelKit documentation PR. Keep raw logs, local config, generated build folders and private identifiers out of the patch. Changes to the MIT plugin can be built and tested locally.
