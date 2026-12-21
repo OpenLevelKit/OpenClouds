@@ -5,6 +5,15 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_capture import readings
+from check_grain import balanced_budget
+
+
+class Sampling(unittest.TestCase):
+    def test_budget_requires_stable_average_and_worst_pose(self):
+        balanced_budget([7.36, 2.13, 1.67, 1.34, 7.92])
+        for errors in ([4]*4, [7]*5, [1, 1, 1, 1, 13], [float("nan")]*5):
+            with self.assertRaises(ValueError):
+                balanced_budget(errors)
 
 
 def fixture():

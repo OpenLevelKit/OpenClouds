@@ -25,7 +25,7 @@ The fixed camera suite checks 22 frames per mode at 1920 × 1080. Resolutions he
 
 ## Inspect a cloud crossing
 
-Use the same editor build in each mode. These checks use the default sample quality. Flight tests 27 poses, holds, lighting changes and airfield views, including four checks of an [observed clearing](Visibility.md). [Optics](Optics.md) measures target contrast. Split starts two local players in the same place, changes each player’s exposure, moves one outside the storm and returns to a single view.
+Use the same editor build in each mode. These checks use the default sample quality. Flight tests 29 poses, holds, lighting changes and airfield views. It includes four times in an [observed clearing](Visibility.md) and 33 horizontal beam readings. [Optics](Optics.md) measures target contrast. Split starts two local players in the same place, changes each player’s exposure, moves one outside the storm and returns to a single view.
 
 ```powershell
 foreach ($mode in 'Volume','Projection','MobilePreview') {
@@ -131,6 +131,8 @@ The shader treats the sum of optical depths from the Sun and the eye as linear i
 | 0, 33.5, 39, 53.5, 159.25 | 7.35 | 3.70 | 16.08 → 8.65 |
 | 18, 30, 37, 157.5, 171 | 7.61 | 4.09 | 12.81 → 7.92 |
 
+For the desktop projection at Balanced with default lighting, the comparison flags a mean of 6 or more or any pose reaching 12. These are visual regression limits chosen between the two implementations. Other hardware and changes in reconstruction need visual review.
+
 Run this pair and use the capture folders printed by each command. For the first set, omit `-Holdout` on both runs and `--holdout` in the comparison.
 
 ```powershell
@@ -139,6 +141,58 @@ Run this pair and use the capture folders printed by each command. For the first
 python Tools/check_grain.py $ordinaryFolder Projection --holdout --reference $denseFolder
 ./Tools/benchmark.ps1 -Flight -Mode Projection -Pairs 3
 ```
+
+### Projected flight cost
+
+We profiled the integrated renderer above in 27 offscreen Unreal 5.9 Development editor sessions on Windows. Each of three passes rotated the quality order for each camera. D3D12 SM6, 1920 × 1080 output, normal screen percentage settings, VSync off. Each of the nine conditions uses three runs, retaining the final 480 of 720 frames per run. Figures are medians of run statistics for the whole scene in milliseconds. Ranges span the three GPU medians.
+
+| Camera | Profile | GPU ms (range) | Frame median | Frame p95 | Frame mean |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Above, 850 m | Economy | 0.950 (0.947–0.964) | 1.903 | 2.554 | 1.969 |
+|  | Balanced | 0.986 (0.978–0.996) | 2.287 | 3.498 | 2.385 |
+|  | High | 1.037 (1.027–1.044) | 2.209 | 3.491 | 2.380 |
+| Crest, 638 m | Economy | 0.946 (0.945–0.950) | 2.166 | 3.455 | 2.277 |
+|  | Balanced | 0.980 (0.972–1.001) | 2.361 | 3.668 | 2.494 |
+|  | High | 1.010 (1.010–1.028) | 2.095 | 3.225 | 2.249 |
+| Inside, 390 m | Economy | 0.964 (0.963–0.965) | 3.049 | 4.844 | 3.206 |
+|  | Balanced | 1.000 (0.994–1.002) | 3.144 | 5.365 | 3.344 |
+|  | High | 1.049 (1.047–1.060) | 2.078 | 3.614 | 2.316 |
+
+On this desktop the increase from Economy to High was 0.064 to 0.087 ms of GPU time. The order can reverse for wall-clock frame times because CPU work and pacing dominate here. These timings include the wing, landscape and other passes. Profile your browser and hardware separately before choosing quality for a mobile project.
+
+### Cost of software Lumen in flight
+
+```powershell
+./Tools/benchmark.ps1 -Lighting -Mode Balanced -Pairs 4
+```
+
+These native flights use [Earth lighting](EarthLighting.md#fly-with-lumen), Near sampling, Balanced volume, mesh distance fields and 100% screen percentage. **Screen** requests no dynamic global illumination and screen space reflections. **Lumen** requests software Lumen global illumination and reflections. The [two profiles](../Tools/flight_profiles.json) share the same cloud budget. Use the separate GPU pass check before profiling. The timing runs verify requested settings without running the GPU profiler capture.
+
+Windows UE 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, no VSync. We rotated the two lighting settings across four passes per camera, retaining the last 480 of 720 frames from each of the 24 sessions. All columns show whole-scene milliseconds, with the median per-run statistic across the four passes. Ranges span the GPU medians.
+
+| Camera | Profile | GPU ms (range) | Frame median | Frame p95 | Frame mean |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Above, 850 m | Screen | 3.320 (3.300–3.325) | 2.709 | 5.350 | 3.755 |
+|  | Lumen | 3.742 (3.695–3.753) | 3.839 | 6.041 | 4.341 |
+| Crest, 638 m | Screen | 2.143 (2.135–2.165) | 2.480 | 3.800 | 2.639 |
+|  | Lumen | 2.506 (2.499–2.542) | 3.221 | 4.402 | 3.307 |
+| Inside, 390 m | Screen | 2.494 (2.462–2.513) | 2.809 | 4.264 | 2.940 |
+|  | Lumen | 2.853 (2.810–2.935) | 3.602 | 5.490 | 3.788 |
+
+Changing both lighting features added 0.36 to 0.42 ms of median GPU time in these sparse views. The cloud cost alone cannot be isolated here. A detailed environment can change Lumen costs substantially. Compare only the paired profiles in this table. The other flight measurements used different settings.
+
+## Test many targets from one observer
+
+For markers or AI sight lines use [Sample Liquid Paths](Optics.md#query-a-path). Run `./Tools/test_engine.ps1 -PathBenchmark` to compare a batch with 40 calls to the scalar function.
+
+Both tests look horizontally down a line of targets at 2 m height, 25 m apart, from 25 m to 1 km. The marine layer and ground fog are active at weather second 70. The first case has two range keys and uniform fog. The second has 256 keys and a moving 450 m radius bank. Each batch validates and evaluates one forecast, then integrates each individual segment. The scalar loop repeats the forecast work for each ray.
+
+| Query at 40 targets | Single calls, total µs | Batch µs | Speedup |
+| --- | ---: | ---: | ---: |
+| Uniform fog | 4.11 (4.06–4.19) | 0.94 (0.93–0.96) | 4.4× |
+| Moving bank | 10.07 (9.96–10.17) | 2.91 (2.90–2.97) | 3.5× |
+
+These are game thread times in microseconds in three Windows UE 5.9 Development editor processes on one desktop. Each process warms both paths with 250 repetitions per method, then alternates their order over ten pairs of 250 repetitions each. Each repetition tests all 40 targets with reused arrays. We report the median of the process medians with their range. The timed C++ section excludes Blueprint dispatch, constructing targets, collision queries and rendering. Resolution and GPU settings have no input to these queries. No speed threshold is enforced. The accompanying engine regression checks the values and ordering, including empty lists and invalid inputs.
 
 ## Follow a continuous storm
 
