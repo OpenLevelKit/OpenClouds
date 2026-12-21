@@ -1,6 +1,7 @@
 #include "OpenCloudSky.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/VolumetricCloudComponent.h"
@@ -46,6 +47,23 @@ bool FOpenCloudsWeatherTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Core rate"),Sky->SampleWeather(Origin).RainMmPerHour,36.);
     TestEqual(TEXT("Indoor rate"),Sky->SampleWeather(Origin,0).RainMmPerHour,0.);
     TestEqual(TEXT("Beyond the shower"),Sky->SampleWeather(Origin+FVector(0,600000,0)).RainMmPerHour,0.);
+    TestEqual(TEXT("No falling streaks above base"),Sky->SampleWeather(Origin+FVector(0,0,100000)).RainMmPerHour,0.);
+    auto* Roof = Sky->GetWorld()->SpawnActor<AActor>();
+    if (!TestNotNull(TEXT("Test shelter"),Roof)) return false;
+    ON_SCOPE_EXIT { Roof->Destroy(); };
+    auto* Box = NewObject<UBoxComponent>(Roof);
+    Roof->SetRootComponent(Box);
+    Box->SetBoxExtent(FVector(500,500,15));
+    Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Box->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+    Box->SetWorldLocation(Origin+FVector(0,0,250));
+    Box->RegisterComponent();
+    TestTrue(TEXT("Roof blocks incoming rain"),Sky->IsRainSheltered(Origin));
+    TestFalse(TEXT("Ignore local actor"),Sky->IsRainSheltered(Origin,Roof));
+    TestTrue(TEXT("Pure forecast ignores local geometry"),Sky->SampleWeather(Origin).RainMmPerHour==36);
+    Sky->ShelterHeightMetres=1;
+    TestFalse(TEXT("Roof beyond test range"),Sky->IsRainSheltered(Origin));
     FOpenCloudsSample Later;
     TestTrue(TEXT("Look ahead"),Sky->SampleAt(1770,Origin,1,Later));
     TestEqual(TEXT("After the shower"),Later.RainMmPerHour,0.);

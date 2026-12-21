@@ -4,6 +4,9 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -49,6 +52,9 @@ void AOpenCloudSky::UpdateWeather()
     OpenClouds::Frame F;
     if (!OpenClouds::Evaluate(S,WeatherSeconds,F)) return;
     const FVector Eye = Observer();
+    // Recenter only after substantial travel to avoid a transform update every frame.
+    if (FVector::DistSquared(Eye,SkyDome->GetComponentLocation())>FMath::Square(1000000.))
+        SkyDome->SetWorldLocation(Eye);
     const FVector Origin = GetActorLocation()*1.e-5;
     const FVector ViewKm = Eye*1.e-5-Origin;
     const double Shade = F.CloudShade(ViewKm.X,ViewKm.Y);
@@ -130,20 +136,25 @@ void AOpenCloudSky::BuildStreaks()
 void AOpenCloudSky::UpdateStreaks(const OpenClouds::Frame& F, const FVector& Eye)
 {
     const FVector Local = (Eye-GetActorLocation())*1.e-5;
-    const double Below = 1-OpenClouds::Ease(0.87,1.0,Local.Z/F.deck.baseKm);
-    const double Amount = F.RainAt(Local.X,Local.Y,ObserverExposure)*Below;
+    double Amount = F.RainBelow(Local.X,Local.Y,Local.Z,ObserverExposure);
+    const auto Velocity = F.DropVelocity();
+    const FVector Speed(Velocity.x,Velocity.y,Velocity.z);
+    if (bCheckRainShelter && Amount>0.01)
+    {
+        const auto* PC = GetWorld()->GetFirstPlayerController();
+        if (TraceRoof(Eye,Speed,PC ? PC->GetPawn() : nullptr)) Amount = 0;
+    }
     Streaks->SetVisibility(Amount>0.01);
     if (Amount<=0.01) return;
     BuildStreaks();
     Streaks->SetWorldLocation(Eye);
     const double Intensity = std::sqrt(OpenClouds::Saturate(Amount/38));
     const double Box = bNative ? 2220 : 1620;
-    const FVector Speed(0.34*F.wind.x,0.34*F.wind.y,-8.1);
     const FVector Shift = (Speed*(100*DropSeconds)-Eye)/Box;
     RainMaterial->SetVectorParameterValue(TEXT("Travel"),Four(Wrap(Shift.X),Wrap(Shift.Y),Wrap(Shift.Z)));
     RainMaterial->SetVectorParameterValue(TEXT("Box"),Four(Box,Box,Box));
     RainMaterial->SetVectorParameterValue(TEXT("Drizzle"),Four(Speed.X,Speed.Y,Speed.Z,Intensity));
-    const double Brightness = 0.16+F.daylight*0.74+F.flash;
+    const double Brightness = (0.16+F.daylight*0.74+F.flash)*(bNative ? 1.0 : 1.33);
     RainMaterial->SetVectorParameterValue(TEXT("Tint"),Four(0.53*Brightness,0.69*Brightness,
-        0.86*Brightness,0.12+0.19*Intensity));
+        0.86*Brightness,0.13+(bNative ? 0.19 : 0.33)*Intensity));
 }

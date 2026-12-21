@@ -140,6 +140,15 @@ public:
     /** Apply to visible streaks at the observer. Pass exposure explicitly for other locations. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="0",ClampMax="1"))
     float ObserverExposure = 1.0f;
+    /** One visibility test upwind from the active camera while it is raining. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain")
+    bool bCheckRainShelter = false;
+    /** Vertical extent of the shelter trace. Zero disables the test. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="0",ClampMax="500"))
+    float ShelterHeightMetres = 30;
+    /** Query local geometry explicitly. SampleWeather and SampleAt are trace-free. */
+    UFUNCTION(BlueprintCallable, Category="OpenClouds|Rain")
+    bool IsRainSheltered(FVector WorldPositionCm, AActor* IgnoreActor = nullptr) const;
 
     UFUNCTION(BlueprintCallable, Category="OpenClouds")
     bool SetForecast(const FOpenCloudsForecast& NewForecast, double Seconds = 0);
@@ -186,6 +195,7 @@ private:
     int32 BuiltDrops = 0;
     bool bNative = false;
     FVector Observer() const;
+    bool TraceRoof(FVector PositionCm, FVector DropVelocity, AActor* IgnoreActor) const;
     void UpdateWeather();
     void UpdateLight(const OpenClouds::Frame& Frame, double Shade);
     void UpdateStreaks(const OpenClouds::Frame& Frame, const FVector& Eye);

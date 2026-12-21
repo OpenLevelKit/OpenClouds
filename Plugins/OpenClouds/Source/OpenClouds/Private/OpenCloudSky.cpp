@@ -130,6 +130,23 @@ FVector AOpenCloudSky::Observer() const
     return GetActorLocation();
 }
 
+bool AOpenCloudSky::TraceRoof(FVector PositionCm, FVector DropVelocity, AActor* IgnoreActor) const
+{
+    const UWorld* World=GetWorld();
+    if (!World || PositionCm.ContainsNaN() || !(ShelterHeightMetres>0 && ShelterHeightMetres<=500)) return false;
+    const FVector End=PositionCm+DropVelocity*(100.*ShelterHeightMetres/DropVelocity.Z);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(OpenCloudsRoof),false,this);
+    if (IgnoreActor) Params.AddIgnoredActor(IgnoreActor);
+    return World->LineTraceTestByChannel(PositionCm,End,ECC_Visibility,Params);
+}
+
+bool AOpenCloudSky::IsRainSheltered(FVector WorldPositionCm, AActor* IgnoreActor) const
+{
+    OpenClouds::Frame F;
+    return OpenClouds::Evaluate(Forecast.Settings(),WeatherSeconds,F) &&
+        TraceRoof(WorldPositionCm,VectorOf(F.DropVelocity()),IgnoreActor);
+}
+
 bool AOpenCloudSky::SetForecast(const FOpenCloudsForecast& NewForecast, double Seconds)
 {
     if (!OpenClouds::Valid(NewForecast.Settings()) || !(Seconds >= 0 && Seconds <= OpenClouds::MaxSeconds))
@@ -199,7 +216,7 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
     Sample.Coverage = F.deck.cover;
     Sample.Anvil = F.anvil;
     Sample.CloudShade = F.CloudShade(P.X,P.Y);
-    Sample.RainMmPerHour = F.RainAt(P.X,P.Y,Exposure);
+    Sample.RainMmPerHour = F.RainBelow(P.X,P.Y,P.Z,Exposure);
     Sample.CellCentreCm = OriginCm+FVector(F.cellX,F.cellY,0)*1.e5;
     Sample.Lightning = F.flash;
     return true;

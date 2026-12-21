@@ -124,6 +124,12 @@ struct Frame
         if (!std::isfinite(xKm) || !std::isfinite(yKm) || !std::isfinite(exposure)) return 0;
         return peak * (local ? Footprint(xKm,yKm) : 1) * Saturate(exposure);
     }
+    double RainBelow(double xKm,double yKm,double zKm,double exposure=1) const
+    {
+        if (!std::isfinite(zKm) || !(deck.baseKm>0)) return 0;
+        return RainAt(xKm,yKm,exposure)*(1-Ease(0.87,1.0,zKm/deck.baseKm));
+    }
+    Direction DropVelocity() const { return {0.34*wind.x,0.34*wind.y,-8.1}; }
     double CloudShade(double xKm, double yKm) const
     {
         return Saturate(0.74*Ease(0.42,1,deck.cover)*std::min(deck.extinction,1.) +

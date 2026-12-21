@@ -76,6 +76,9 @@ void Front()
     assert(Near(peak.RainAt(0,0),36) && Near(peak.RainAt(0,0,0.25),9));
     assert(peak.RainAt(0,0,0) == 0 && peak.RainAt(0,s.radiusKm) == 0);
     assert(peak.RainAt(0,0) > peak.RainAt(0,0.8*s.radiusKm));
+    assert(peak.RainBelow(0,0,0)==36 && peak.RainBelow(0,0,peak.deck.baseKm)==0);
+    assert(peak.RainBelow(0,0,peak.deck.baseKm*.94)>0 && peak.RainBelow(0,0,peak.deck.baseKm*.94)<36);
+    assert(peak.DropVelocity().z<0 && peak.DropVelocity().x*peak.wind.x>0);
     assert(after.RainAt(after.cellX,after.cellY) > after.RainAt(0,0));
     assert(At(s,MaxSeconds).peak == 0 && At(s,s.duration).anvil == 0);
     assert(At(s,0.55*s.duration).RainAt(0,0) == peak.RainAt(0,0));
