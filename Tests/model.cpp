@@ -57,6 +57,21 @@ void Scattering()
             }
         }
     }
+    // A low sun over a thin slab is the sensitive case. A separate Mie
+    // random walk gives about 0.282 reflected for these inputs.
+    const double g = LiquidPhase(9.2).MeanCosine();
+    const auto thin = SolarBudget(.2,g,.1);
+    assert(std::abs(thin.reflected-.282)<.019);
+    for (double tau : {.001,.05,.64,2.,13.94,25.,80.})
+    {
+        double last = 1;
+        for (int i=1; i<=1000; ++i)
+        {
+            const auto budget = SolarBudget(tau,g,i*.001);
+            assert(budget.reflected<=last+1.e-9);
+            last = budget.reflected;
+        }
+    }
     LiquidSettings s;
     s.surfaceFog=true;
     s.baseMetres=0;

@@ -41,7 +41,12 @@ inline SlabLight SolarBudget(double tau, double g, double sunZ)
     const double direct = std::exp(-tau/mu);
     const double transport = 3*(1-g)*tau;
     const double scattered = -std::expm1(-(1-g*g)*tau/mu);
-    const double up = std::clamp((transport+(2-3*mu)*scattered)/(transport+4),0.,1-direct);
+    // Low sun sends more light back out of the top than two streams predict.
+    // Small angular correction fitted to nonabsorbing photon walks. It vanishes
+    // at zenith and in clear air. Its contribution decays for thick columns.
+    const double grazing = 1-mu;
+    const double correction = -0.5*grazing*grazing*std::expm1(-grazing*tau/mu);
+    const double up = std::clamp((transport+(2-3*mu)*scattered+correction)/(transport+4),0.,1-direct);
     return {up,direct,std::max(0.,1-direct-up)};
 }
 } // namespace OpenClouds

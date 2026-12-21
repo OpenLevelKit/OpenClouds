@@ -29,12 +29,13 @@ The largest error in mean cosine was 0.00040. These errors concern **single scat
 
 The weather sample exposes `ColumnDirect`, `ColumnDiffuse` and `ColumnReflected`. They describe incoming sunlight split into direct downward, scattered downward and upward flux for the **entire reference column**, above the sky datum at the sample’s XY position. At a local fog bank this approximates a horizontally uniform column at the sampled weight. They sum to one in daylight. All three are zero below the horizon. `LiquidSunTransmission` instead follows the direct ray from the **sample position**. An aircraft in clear air above a cloud has an unobstructed beam even when the ground below it is in shadow.
 
-The estimate follows the conservative two-stream approximation in [Davis, Polonsky and Marshak, equation 5.24 and section 5.4.2.1](https://online.kitp.ucsb.edu/online/turbulence11/davis/pdf1/LSRv4_Chap5%2BToC.pdf#page=46). Let τ be vertical optical depth, g the extinction-weighted mean cosine and μ the sine of solar elevation. With a black lower boundary and δ-Eddington rescaling we use
+The estimate follows the conservative two-stream approximation in [Davis, Polonsky and Marshak, equation 5.24 and section 5.4.2.1](https://online.kitp.ucsb.edu/online/turbulence11/davis/pdf1/LSRv4_Chap5%2BToC.pdf#page=46). Let τ be vertical optical depth, g the extinction-weighted mean cosine and μ the sine of solar elevation. We use a black lower boundary and δ-Eddington rescaling. We add a fitted grazing-angle correction to the two-stream result.
 
 ```text
 transport = 3 (1 − g) τ
 reduced   = (1 − g²) τ
-reflected = [transport + (2 − 3 μ) (1 − exp(−reduced/μ))] / [transport + 4]
+grazing   = 0.5 (1 − μ)² (1 − exp(−τ (1 − μ) / μ))
+reflected = [transport + (2 − 3 μ) (1 − exp(−reduced/μ)) + grazing] / [transport + 4]
 direct    = exp(−τ/μ)
 diffuse   = 1 − reflected − direct
 ```
@@ -42,6 +43,21 @@ diffuse   = 1 − reflected − direct
 The reflected fraction is bounded by the energy remaining after direct transmission. Very low sun angles are especially approximate. This calculation omits absorption, multiple reflections from the ground and horizontal cloud structure. The simple column is useful as a gameplay signal. It is a poor substitute for resolving a broken sky.
 
 The native renderer still marches directional shadows through the 3D density. Its lighting also uses a diffuse fill weighted by the calculated upper and lower fluxes. The material uses a luminance-per-metre input for this contribution and fades it near the sunlit top. This is a rendering approximation for the plugin-managed lights. Portable rendering uses a short sunward probe on the higher tiers, a bounded glow and a vertical estimate of the path above each sample. Neither renderer is a calibrated radiometer.
+
+## A check with many orders of scattering
+
+Near sunset, incoming light travels almost parallel to a layer. The unmodified two-stream estimate let too much of it reach the ground in our simulation. We tested it with a separate [photon transport program](../Tests/photons.cpp), outside the renderer. The program draws an exponential free path in optical units, then a scattering direction from the numerical Mie distribution and an azimuth uniformly around the incoming ray. It follows every photon until it escapes from the top or bottom of the layer. The fraction leaving the top estimates reflected energy. The program checks the unscattered fraction against the analytic beam.
+
+We used 150,000 photons per case. The binomial standard error is at most 0.13 percentage points per case, excluding angular discretization and model assumptions. We used a fixed random seed for repeatability. The solver and the game share the same idealized water, wavelength, plane-parallel geometry and black ground. The reference uses neither the two-lobe approximation nor the two-stream solution to move photons.
+
+We tried smooth corrections that vanish in clear air and at zenith. On the [90 fitting cases](../Tools/check_transport.py) the two constants in the grazing term fit to about 0.51 and 1.03. We rounded them to 0.5 and 1. This adds one exponential per column estimate on the CPU. The correction decays in the thick limit after division by the denominator. It leaves the direct beam unchanged. We then changed the numerical quadrature and used three other droplet radii, seven other optical depths and five other sun angles.
+
+| Absolute reflected energy error across 105 held-out combinations | Median | 90th percentile | Worst |
+| --- | ---: | ---: | ---: |
+| Two streams | 1.70 points | 8.47 points | 10.46 points |
+| With grazing correction | 0.40 points | 1.63 points | 2.70 points |
+
+The grid covers radii of 4.5, 12 and 22.5 µm, optical depths from 0.05 to 25 and solar elevation sines from 0.05 to 0.98. For the 63 cases with μ at least 0.3, the largest remaining gap was 1.00 point. Use caution at lower angles, where curvature, absorption and horizontal variation can matter. The test measures a fraction of energy under specified conditions. It says little about the accuracy of light reaching a particular place on a cloudy day.
 
 ## A check against independent sunlight measurements
 
@@ -52,14 +68,15 @@ The [comparison](../Tools/check_sunlight.py) requires two valid 30-second single
 | Prediction of ground brightness relative to clear sky | Mean absolute error |
 | --- | ---: |
 | Direct beam alone | 47.53 percentage points |
-| Direct plus diffuse | 18.41 percentage points |
+| Direct plus diffuse before grazing correction | 18.41 percentage points |
+| Direct plus diffuse with correction | 18.12 percentage points |
 | Constant 0.5 | 17.27 percentage points |
 
-The model median was 0.472 versus 0.444 observed. Mean signed error was −1.58 percentage points and correlation was 0.38. **The constant baseline did slightly better on mean absolute error.** A small average bias hides substantial minute-by-minute errors. No claim of weather prediction accuracy follows from this experiment.
+The corrected median was 0.464 versus 0.444 observed. Mean signed error was −2.32 percentage points and correlation was 0.39. **The constant baseline did slightly better on mean absolute error.** A small average bias hides substantial minute-by-minute errors. No claim of weather prediction accuracy follows from this experiment.
 
-We also checked a possible explanation. The path to the sun crosses the middle of the layer horizontally displaced from the vertical instruments. Splitting at an approximate 1 km offset gave 20.67 points of error for 62 nearer minutes and 17.45 for 147 farther minutes. Proximity alone did not explain the misses. Only six minutes in two days were centred on five uninterrupted minutes of accepted data. That subset is too small for a conclusion. Horizontal structure, broadband absorption, retrieval assumptions and the clear-sky reference all warrant care. The samples are time-correlated.
+We also checked a possible explanation. The path to the sun crosses the middle of the layer horizontally displaced from the vertical instruments. Splitting at an approximate 1 km offset gave 20.60 points of error for 62 nearer minutes and 17.07 for 147 farther minutes. Proximity alone did not explain the misses. Only six minutes in two days were centred on five uninterrupted minutes of accepted data. That subset is too small for a conclusion. Horizontal structure, broadband absorption, retrieval assumptions and the clear-sky reference all warrant care. The samples are time-correlated.
 
-**Second season.** We kept the model, the clear-sky reference and the selection rules fixed. Of the 11–18 September profiles, 39 minutes on four days qualified. The model's mean absolute error was 13.88 points, compared with 32.96 for direct light alone and 17.28 for constant half-brightness. Correlation was 0.57. The model was too bright by 10.56 points on average. Every offset exceeded 1 km. The ranking changed across seasons and the second sample is very small. Use this model to drive plausible relative changes in a game.
+**Second season.** We kept the model, the clear-sky reference and the selection rules fixed. Of the 11–18 September profiles, 39 minutes on four days qualified. The correction reduced mean absolute error from 13.88 to 13.22 points, compared with 32.96 for direct light alone and 17.28 for constant half-brightness. Correlation was 0.55. The model was too bright by 9.49 points on average. Every offset exceeded 1 km. The ranking changed across seasons and the second sample is very small. Use this model to drive plausible relative changes in a game.
 
 **Acknowledgement.** Knap, Wouter (2024), [Basic and other measurements of radiation at station Cabauw (2024-06)](https://doi.org/10.1594/PANGAEA.973260) and [Basic and other measurements of radiation at station Cabauw (2024-09)](https://doi.org/10.1594/PANGAEA.973262), Koninklijk Nederlands Meteorologisch Instituut, De Bilt, PANGAEA. We acknowledge the Cabauw station, the Baseline Surface Radiation Network and the World Radiation Monitoring Center (WRMC) for the observations. See the [BSRN data conditions](https://bsrn.awi.de/data/conditions-of-data-release/). The research data remain with the provider. Only our analysis code and aggregate results accompany this project.
 
@@ -73,6 +90,9 @@ Build-CloudsUtility Tests/light.cpp light
 $cache = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
 python Tools/check_scattering.py --fit --cache $cache.FullName
 python Tools/check_scattering.py --cache $cache.FullName
+Build-CloudsUtility Tests/photons.cpp photons
+python Tools/check_transport.py --cache $cache.FullName --fit
+python Tools/check_transport.py --cache $cache.FullName
 ```
 
 For the optional radiation experiment, obtain the June and September Cabauw tables directly from the linked research archive under its terms. Select tab-delimited UTF-8 and save it privately. Prepare both Cloudnet holdouts as described in [Optics](Optics.md) and use the same folder here.

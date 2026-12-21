@@ -16,7 +16,7 @@ RADII = [3, 4, 5, 6.4, 8, 9.2, 12, 16, 20, 25, 30]
 CHECK = [(a+b)/2 for a, b in zip(RADII, RADII[1:])]
 
 
-def solve(radius, count, order):
+def quadrature(radius, count, order):
     # Modified gamma number distribution with effective variance 0.10.
     # In units of the effective radius, n(t) is proportional to t^7 exp(-10t).
     # Weight by area t^2, then by Qsca for the scattering average.
@@ -38,7 +38,12 @@ def solve(radius, count, order):
     for x, factor in zip(size, weights):
         if factor > 1.e-9:
             phase += factor*mie.i_unpolarized(idx, x, mu.ravel(), norm="4pi").reshape(mu.shape)
-    bins = (phase @ w)*diff*0.25
+    return asymmetry, ext, mu, phase * w * diff[:, None] * .25
+
+
+def solve(radius, count, order):
+    asymmetry, ext, _, weights = quadrature(radius, count, order)
+    bins = weights.sum(axis=1)
     if abs(bins.sum() - 1) > 0.01:
         raise ValueError("Increase integration order")
     return asymmetry, ext, bins / bins.sum()
