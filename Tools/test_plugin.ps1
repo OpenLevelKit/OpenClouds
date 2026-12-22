@@ -34,10 +34,12 @@ Invoke-CloudLabVerification {
              'Source/OpenClouds/Public/OpenCloudsScattering.h','Source/OpenClouds/Public/OpenCloudsBroken.h') {
         if (!(Test-Path -LiteralPath "$Package/$File" -PathType Leaf)) { throw "Missing $File" }
     }
-    $Assets=Get-ChildItem -LiteralPath "$InputRoot/Content" -Recurse -Filter *.uasset -File
+    $Base=(Get-Item -LiteralPath $InputRoot).FullName.TrimEnd('\')+'\'
+    $Assets=Get-ChildItem -LiteralPath "$Base/Content" -Recurse -Filter *.uasset -File
     if (!$Assets) { throw 'Missing source assets.' }
     foreach ($File in $Assets) {
-        $Name=[IO.Path]::GetRelativePath($InputRoot,$File.FullName)
+        if (!$File.FullName.StartsWith($Base)) { throw 'Unexpected asset path.' }
+        $Name=$File.FullName.Substring($Base.Length)
         if ((Get-FileHash -LiteralPath "$Package/$Name").Hash -cne (Get-FileHash -LiteralPath $File.FullName).Hash) {
             throw "Unexpected packaged content in $Name"
         }

@@ -288,7 +288,15 @@ The view from above is a costly case for ray-marched self-shadowing. Compare the
 
 ## Broken deck costs
 
-`./Tools/benchmark.ps1 -Broken -Mode Balanced -Pairs 3` compares one Stratocumulus sky as an even sheet and as a [broken deck](BrokenClouds.md). It ran on Windows with a dedicated graphics card that was otherwise idle, using the Unreal Engine 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, VSync off, no texture streaming or HUD. The CloudLab camera sits at 70 m and looks towards the sun. Weather is held at time 0. Each process captures 720 frames, uses the first 240 as warm-up and measures the last 480. The order reverses on each pass. Four modes, four skies and three passes make 48 processes.
+These commands compare one Stratocumulus sky as an even sheet and as a [broken deck](BrokenClouds.md):
+
+```powershell
+foreach ($Mode in 'Balanced','Projection','Economy','High') {
+    ./Tools/benchmark.ps1 -Broken -Mode $Mode -Pairs 3
+}
+```
+
+They ran on Windows with a dedicated graphics card that was otherwise idle, using the Unreal Engine 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, VSync off, no texture streaming or HUD. The CloudLab camera sits at 70 m and looks towards the sun. Weather is held at time 0. Each process captures 720 frames, uses the first 240 as warm-up and measures the last 480. The order reverses on each pass. Four modes, four skies and three passes make 48 processes.
 
 Figures are **median GPU milliseconds for the whole frame**, with the lowest and highest run medians for the full deck.
 
