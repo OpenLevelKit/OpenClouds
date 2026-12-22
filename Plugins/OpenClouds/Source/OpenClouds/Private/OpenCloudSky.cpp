@@ -331,7 +331,9 @@ void AOpenCloudSky::RefreshSky()
             Low ? TEXT("/OpenClouds/Native/M_CloudBeer.M_CloudBeer") :
                                              TEXT("/OpenClouds/Native/M_CloudVolume.M_CloudVolume"));
         Clouds->SetMaterial(VolumeMaterial);
-        Clouds->SetReflectionViewSampleCountScale(Low ? 0.1f : 0.22f);
+        // A broken deck is thinner than one step of the default sky capture.
+        const float Finer = bBroken ? 4.f : 1.f;
+        Clouds->SetReflectionViewSampleCountScale((Low ? 0.1f : 0.22f)*Finer);
         Clouds->SetStopTracingTransmittanceThreshold(High ? 0.005f : 0.018f);
         Clouds->SetSkyLightCloudBottomOcclusion(0.16f);
         Clouds->SetTracingStartMaxDistance(310);

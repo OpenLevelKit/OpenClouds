@@ -25,6 +25,47 @@ For the 9.2 µm example, the calculation places 40.85% of the power in a cone wi
 
 The largest error in mean cosine was 0.00040. These errors concern **single scattering in the mathematical model**. They do not measure the accuracy of a final image. The finite sun, engine sampling, film curve and the portable display compression all change the displayed halo. Sharp features such as glories, rainbows, polarization and the wavelength dependence of colour are outside the fit.
 
+## The light in a native cloud
+
+Look towards the sun and a real cloud has bright edges. Put the sun behind you and its thick faces are the brightest thing in the sky. Unreal adds light that scattered many times as one extra approximate order, with weaker extinction and a softer phase function. The setup has to get both views right.
+
+We traced photons through level layers of 9.2 µm water droplets and recorded the light leaving in 216 directions. That covers optical depths from 0.5 to 40, sun elevations of 25°, 45° and 70°, and views from 1.5° to 180° from the sun. [The photon program](../Tests/radiance.cpp) uses the full Mie phase function. [The check](../Tools/check_radiance.py) repeats Unreal's march through the same layers and compares the brightness.
+
+The constants in `CloudLobes` are a **rendering fit**. They stand in for Unreal's missing orders of scattering and do not describe a droplet. The strength of the extra order also depends on the angle to the light, because a thick cloud returns more light towards the sun than it passes on.
+
+**Step length.** Unreal integrates the extra order with its own weak extinction. For a step of optical depth δ and a relative extinction b, it adds this many times too much light:
+
+> (1 − e^(−bδ)) / (b (1 − e^(−δ)))
+
+A long step is therefore brighter than a short one, so the same cloud changed with quality and distance. The material repeats the engine's step length, including where terrain cuts the ray, and divides the albedo by this excess. That also removes some skylight, which returns as emission.
+
+**Thinly drawn clouds.** The named cloud types are drawn with roughly a quarter of the optical depth of a real cloud, which keeps their edges soft. Without help their undersides would glow. The extra order fades four times as fast in them, and the check compares each with a layer four times as deep. A mature storm core stands for hundreds of optical depths, so there it fades ten times as fast. We chose that storm value by eye. The reference stops at depth 40 and does not check it. A [broken deck](BrokenClouds.md) uses the optical depth you give it, so it needs no such factor.
+
+| Typical error factor in directions left out of the fit | Step depth 0.15 | Longest step (its depth) |
+| --- | ---: | ---: |
+| Earlier constants | 5.06 | 4.63 (3.1) |
+| Full depth | 1.78 | 1.77 (3.1) |
+| Drawn at a quarter depth, real depth 4 and up | 1.62 | 1.69 (2.1) |
+| Drawn at a quarter depth, all depths | 1.63 | 2.15 (2.1) |
+
+A factor of one would be exact. We add 2% of the sun to both sides, so directions that are almost black do not dominate. Without the correction, a layer drawn at depth 8 or more changes by up to 3.02 times between the shortest and longest steps. With it the range is 1.17, or 1.24 for the thinly drawn types.
+
+**In the renderer.** We captured the same views at each quality with the tone curve off and compared their linear brightness, leaving out clipped pixels. The table gives the mean of the sky and of its brightest tenth, which holds the sunlit rims, as a share of High.
+
+| View | Economy, sky | Economy, rims | Balanced, sky | Balanced, rims |
+| --- | ---: | ---: | ---: | ---: |
+| Cumulus | 0.99 | 0.93 | 1.01 | 0.93 |
+| Altocumulus | 0.94 | 0.89 | 0.97 | 0.93 |
+| Stratocumulus | 0.95 | 0.89 | 0.97 | 0.96 |
+| Broken deck, afternoon | 0.99 | 0.96 | 0.98 | 0.97 |
+| Broken deck, low sun | 0.99 | 0.83 | 0.96 | 0.94 |
+| Sunset | **0.79** | **0.57** | 1.09 | 0.86 |
+| Mature storm | 0.84 | 0.65 | 1.11 | 1.08 |
+
+**Economy loses much of the glow at sunset and in storms.** It lights clouds from a coarse shadow map, and the other settings march rays towards the sun. With marched rays its sunset rims rose to 0.85, about the same as Balanced. More view steps changed almost nothing. Use Balanced when a low sun matters. The projected sky uses the same lobes for its broken deck and for the edges of other clouds, with no step correction to make.
+
+**Limits.** These are level, uniform layers under a black sky. The underside of a thick cloud is still too dark well away from the sun, and the side of a very thin one is too bright. The glare within 5° of the sun through thin cloud is left out of the fit. **Thin cloud still changes with step length.** Dividing the albedo also dims light that scattered once, which had no excess. Down to depth 0.5 the range is 5.59 with the correction and 3.02 without it, so thin bright edges near the sun fade at lower quality or farther away. Ice clouds use the same water fit. The marine deck keeps its own phase function and the settings its [Earth lighting](EarthLighting.md) was measured with.
+
 ## Direct, diffuse and reflected light
 
 The weather sample exposes `ColumnDirect`, `ColumnDiffuse` and `ColumnReflected`. They describe incoming sunlight split into direct downward, scattered downward and upward flux for the **entire reference column**, above the sky datum at the sample’s XY position. At a local fog bank this approximates a horizontally uniform column at the sampled weight. They sum to one in daylight. All three are zero below the horizon. `LiquidSunTransmission` instead follows the direct ray from the **sample position**. An aircraft in clear air above a cloud has an unobstructed beam even when the ground below it is in shadow.
@@ -121,6 +162,14 @@ python Tools/check_scattering.py --cache $cache.FullName
 Build-CloudsUtility Tests/photons.cpp photons
 python Tools/check_transport.py --cache $cache.FullName --fit
 python Tools/check_transport.py --cache $cache.FullName
+```
+
+The check of native clouds needs only Python. `--fit` searches for the constants again. `--rebuild` traces the reference again and needs NumPy.
+
+```powershell
+python Tools/check_radiance.py
+Build-CloudsUtility Tests/radiance.cpp radiance
+python Tools/check_radiance.py --rebuild --fit
 ```
 
 For the optional radiation experiment, obtain the June and September Cabauw tables and August Lindenberg table directly from the linked research archive under its terms. Select tab-delimited UTF-8 and keep the headers, station coordinates and dataset identifiers. Prepare the matching Cloudnet inputs as described in [Optics](Optics.md) and use the same folder here.

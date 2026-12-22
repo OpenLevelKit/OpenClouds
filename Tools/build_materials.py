@@ -83,6 +83,27 @@ def weather(g):
                 Cell=g.vec('Cell',0,0,0.22,0), Wind=g.vec('Wind',1,0,0,0), Precip=g.vec('Precip',0,0,0,0))
 
 
+def scattering(g, bound, economy):
+    # The defaults are the marine calibration. Phase.w turns on the step correction,
+    # which returns blue skylight as emission. Grayscale would keep its red only.
+    lighting = g.node('VolumetricAdvancedMaterialOutput', gray_scale_material=False,
+                      ray_march_volume_shadow=not economy, multi_scattering_approximation_octave_count=1,
+                      clamp_multi_scattering_contribution=False)
+    wire(bound, lighting, 'ConservativeDensity')
+    phase = g.vec('Phase',-0.58,0.19,0.25,0)
+    repeat = g.vec('Repeat',0.72,0.34,0.43,0)
+    for channel, pin in zip('xyz', ('PhaseG','PhaseG2','PhaseBlend')):
+        wire(g.shader('Scattering ' + pin,'return Phase.' + channel + ';',1,Phase=phase),lighting,pin)
+    wire(g.shader('Repeated scattering',source('Repeated'),1,Repeat=repeat),lighting,'MultiScatteringContribution')
+    for channel, pin in zip('yz', ('MultiScatteringOcclusion','MultiScatteringEccentricity')):
+        wire(g.shader(pin,'return Repeat.' + channel + ';',1,Repeat=repeat),lighting,pin)
+    return phase, repeat
+
+
+def albedo(g, medium, phase, repeat):
+    return g.shader('Droplet albedo for this step',source('CloudAlbedo'),SampleData=medium,Phase=phase,Repeat=repeat)
+
+
 def volume(economy=False):
     g = Graph('Native/M_CloudBeer' if economy else 'Native/M_CloudVolume', material_domain=u.MaterialDomain.MD_VOLUME,
               blend_mode=u.BlendMode.BLEND_ADDITIVE,used_with_volumetric_cloud=True)
@@ -94,19 +115,11 @@ def volume(economy=False):
         Field=g.texture('Field','Sky/T_Weather'),VolumeTex=g.texture('VolumeTex','Native/T_Vapour'))
     bound = g.shader('Empty altitude bands',source('Conservative'),HeightCm=height,
                      **{key:channels[key] for key in ('Deck','Optics','Precip','Medium')})
-    lighting = g.node('VolumetricAdvancedMaterialOutput', gray_scale_material=True,
-                      ray_march_volume_shadow=not economy, multi_scattering_approximation_octave_count=1,
-                      const_multi_scattering_contribution=0.72,const_multi_scattering_occlusion=0.34,
-                      const_multi_scattering_eccentricity=0.43,const_phase_g=-0.58,
-                      const_phase_g2=0.19,const_phase_blend=0.25)
-    wire(bound, lighting, 'ConservativeDensity')
-    phase = g.vec('Phase',-0.58,0.19,0.25,0)
-    for channel, pin in zip(('x','y','z'), ('PhaseG','PhaseG2','PhaseBlend')):
-        wire(g.shader('Scattering ' + pin,'return Phase.' + channel + ';',1,Phase=phase),lighting,pin)
+    phase, repeat = scattering(g,bound,economy)
     density = g.shader('Extinction per metre','return SampleData.xxx;',SampleData=medium)
     emission = g.shader('Lightning and diffuse fill',source('Diffuse'),SampleData=medium,
-                        Transport=g.vec('Transport',0,0,0,0),Shape=channels['Shape'])
-    g.save((g.node('Constant3Vector',constant=u.LinearColor(0.995,0.995,0.995,1)),prop.MP_BASE_COLOR),
+                        Transport=g.vec('Transport',0,0,0,0),Shape=channels['Shape'],Phase=phase,Repeat=repeat)
+    g.save((albedo(g,medium,phase,repeat),prop.MP_BASE_COLOR),
            (density,prop.MP_SUBSURFACE_COLOR),(emission,prop.MP_EMISSIVE_COLOR))
 
 
@@ -167,15 +180,11 @@ def broken_volume(economy=False):
     medium = g.shader('Broken deck extinction',source('BrokenVolume'),
                       VolumeTex=g.texture('VolumeTex','Native/T_Vapour'),**place)
     bound = g.shader('Empty places in the deck',source('BrokenBand'),**place)
-    lighting = g.node('VolumetricAdvancedMaterialOutput', gray_scale_material=True,
-                      ray_march_volume_shadow=not economy, multi_scattering_approximation_octave_count=1,
-                      const_multi_scattering_contribution=0.72,const_multi_scattering_occlusion=0.34,
-                      const_multi_scattering_eccentricity=0.43,const_phase_g=-0.58,
-                      const_phase_g2=0.19,const_phase_blend=0.25)
-    wire(bound,lighting,'ConservativeDensity')
+    phase, repeat = scattering(g,bound,economy)
     flash = g.shader('Lightning and diffuse fill',source('Diffuse'),SampleData=medium,
-                     Transport=g.vec('Transport',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0))
-    g.save((g.node('Constant3Vector',constant=u.LinearColor(0.995,0.995,0.995,1)),prop.MP_BASE_COLOR),
+                     Transport=g.vec('Transport',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0),
+                     Phase=phase,Repeat=repeat)
+    g.save((albedo(g,medium,phase,repeat),prop.MP_BASE_COLOR),
            (g.shader('Extinction per metre','return SampleData.xxx;',SampleData=medium),prop.MP_SUBSURFACE_COLOR),
            (flash,prop.MP_EMISSIVE_COLOR))
 

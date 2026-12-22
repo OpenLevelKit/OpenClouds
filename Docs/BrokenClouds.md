@@ -15,6 +15,8 @@ const double Beam = Clouds->SampleWeather(SurfaceCm).CloudSunTransmission;
 
 `CloudSunTransmission` is the fraction of the direct beam that crosses this deck without scattering, from the queried point towards the centre of the sun. It is 0 with the sun below the horizon and 1 by day without a broken deck. Haze, fog, the marine layer and solid objects are separate. Multiply by `LiquidSunTransmission` if fog lies underneath. Use `SampleAt` to look ahead without moving the clock.
 
+The first time the editor draws a native deck it compiles the shaders, and Unreal shows a clear sky until they are ready. Wait a few seconds before you judge or capture the view. The capture test rejects a view of an undrawn deck.
+
 ## Settings
 
 | Setting | Default | Meaning |

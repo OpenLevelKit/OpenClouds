@@ -194,7 +194,10 @@ void AOpenCloudSky::UpdateWeather()
                                                 : (Low ? 0.64f : High ? 2.35f : 1.47f));
         Clouds->SetShadowViewSampleCountScale(Thin ? (High ? 1.55f : 0.95f) : (High ? 1.08f : 0.54f));
         Clouds->SetShadowTracingDistance(Marine ? float(FMath::Clamp(0.002*L.depth,0.35,3.0)) :
-            F.broken.active ? SlantStep(D.depthKm/FMath::Max(0.1,F.sun.z)) : 15.f);
+            F.broken.active ? SlantStep(D.depthKm/FMath::Max(0.1,F.sun.z)) :
+            // Only a storm needs the full reach. Its few samples would miss a shallow deck,
+            // whose depth stays fixed, so this never recreates the cloud.
+            F.local ? 15.f : float(FMath::Clamp(4*D.depthKm,2.,15.)));
         const double Base = F.broken.active ? D.baseKm : Marine ? FMath::Max(0.,(L.base-0.10*L.depth*S.liquid.relief)*0.001)
             : (F.local || F.peak>0) ? 0.045 : D.baseKm;
         const double Top = F.broken.active ? D.baseKm+D.depthKm : Marine ? (L.base+(1+0.505*S.liquid.relief)*L.depth)*0.001 :
@@ -205,7 +208,12 @@ void AOpenCloudSky::UpdateWeather()
         Clouds->SetVisibility(D.cover>0 || F.veil>0 || F.peak>0);
         M->SetVectorParameterValue(TEXT("Origin"),Four(Origin.X,Origin.Y,Origin.Z));
         M->SetVectorParameterValue(TEXT("Medium"),Medium);
-        M->SetVectorParameterValue(TEXT("Phase"),Marine ? Phase(S.liquid.radiusMicrons) : Four(-0.58,0.19,0.25));
+        // The marine deck keeps the scattering its Earth lighting was measured with.
+        constexpr OpenClouds::CloudLobes Lobes;
+        M->SetVectorParameterValue(TEXT("Phase"),Marine ? Phase(S.liquid.radiusMicrons) : Four(Lobes.peak,Lobes.broad,Lobes.weight,1));
+        const double Thinning = F.broken.active ? 1 : OpenClouds::Blend(Lobes.thinning,Lobes.storm,F.core);
+        M->SetVectorParameterValue(TEXT("Repeat"),Marine ? Four(0.72,0.34,0.43) :
+            Four(Lobes.strength,Lobes.occlusion*Thinning,Lobes.eccentricity,Lobes.backward));
         M->SetVectorParameterValue(TEXT("Transport"),Transport);
     }
     else M->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);

@@ -315,7 +315,7 @@ The benchmark finishes shader compilation during the warm-up and rejects a run w
 
 ## What changes with quality
 
-The volume uses one cloud component, a 128³ procedural shape and detail texture, a 1024² weather texture, a conservative test for empty height bands and one approximate multiple-scattering octave. Economy uses cloud shadow maps. Balanced and High use ray-marched volume shadows. High raises view and reflection samples and enables per-sample atmospheric light transmittance. Assigning a fixed reflection cube can avoid continuous sky capture.
+The volume uses one cloud component, a 128³ procedural shape and detail texture, a 1024² weather texture, a conservative test for empty height bands and one approximate multiple-scattering octave [corrected for the length of each step](Scattering.md#the-light-in-a-native-cloud). Economy uses cloud shadow maps. Balanced and High use ray-marched volume shadows. A broken deck takes four times as many reflection samples, because the default steps are longer than the deck is deep. We have not timed the step correction, its depth read per pixel, the coloured scattering or the extra reflection samples. Timings on this page predate them. High raises view and reflection samples and enables per-sample atmospheric light transmittance. Assigning a fixed reflection cube can avoid continuous sky capture.
 
 The projection reuses the weather texture, estimates the lower cloud front, looks up the field towards the light for relief and integrates the local tower in at most 15 steps. Browser packaging excludes the 3D texture and all eight desktop materials. The rain field uses a single mesh with a bounded number of quads. The vertex shader moves and recycles streaks. No actor or collision query is created per drop.
 

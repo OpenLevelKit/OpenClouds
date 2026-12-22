@@ -27,8 +27,7 @@ float reach = leave-enter;
 {
     float3 towardLight = lerp(lunar,towards,Sun.w);
     towardLight.z = max(0.08,towardLight.z);
-    float bright = saturate(dot(d,towardLight));
-    float rim = 0.23*pow(bright,6)+0.62*pow(bright,46);
+    // @CloudLight
     int count = (int)OriginCm.w;
     int taps = max(2,count/6);
     float low = saturate((start.z+d.z*enter-Layer.x)/Layer.y);
@@ -54,10 +53,8 @@ float reach = leave-enter;
         float alpha = 1.0-exp(-Layer.w*density*ds);
         float3 P = float3(xy,Layer.x+h*Layer.y);
         float tau = broken.Slant(SunField,SunFieldSampler,P,towardLight,Layer,Rank,taps);
-        // Single scattering, then two softer octaves for repeated scattering.
-        float direct = exp(-tau);
-        float soft = 0.50*direct+0.32*exp(-0.32*tau)+0.18*exp(-0.09*tau);
-        float3 source = radiance*(1.05*soft+rim*direct)+shell*lerp(0.42,0.80,h);
+        // Single scattering, then one slower order for repeated scattering.
+        float3 source = radiance*(single*exp(-tau)+repeated*exp(-0.05*tau))+shell*lerp(0.42,0.80,h);
         source = lerp(source,horizon,1.0-exp(-0.000022*(enter+reach*u)));
         colour += through*alpha*source;
         through *= 1.0-alpha;

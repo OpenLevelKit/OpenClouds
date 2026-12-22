@@ -59,6 +59,14 @@ def picture(folder, image):
     require(scores[0] > .8 and scores[0] > max(scores[1:])+.3, "Clouds do not follow the forecast")
 
 
+def clear(image):
+    """Share of blue sky. Unreal skips the clouds until their shaders have compiled."""
+    from PIL import ImageChops
+    red, _, blue = image.split()
+    count = ImageChops.subtract(blue, red).histogram()
+    return sum(count[41:])/sum(count)
+
+
 def views(folder, text):
     from PIL import Image, ImageChops, ImageStat
     require(re.findall(r"BrokenView (\w+) ready 1", text) == VIEWS, "Missing broken cloud view")
@@ -75,6 +83,9 @@ def views(folder, text):
         change = sum(ImageStat.Stat(ImageChops.difference(images[a], images[b])).mean)/3
         print(f"{a} vs {b} mean channel change {change:.2f}")
         require(change > least, f"Check {a} against {b}")
+    blue = clear(images["Toward"].crop((0, 8, 600, 165)))
+    print(f"Blue sky in Toward {blue:.2f}")
+    require(blue < .3, "The deck is missing in Toward. Shaders may have been compiling, so capture again")
     picture(folder, images["Zenith"])
 
 

@@ -17,6 +17,7 @@ float through = 1;
 float3 lightVector = lerp(lunar,towards,Sun.w);
 float bright = saturate(dot(d,lightVector));
 float rim = 0.23*pow(bright,6)+0.62*pow(bright,46);
+// @CloudLight
 float3 shell = lerp(float3(0.011,0.022,0.052),float3(0.31,0.43,0.57),Sun.w);
 float3 cloudTop = radiance*(1.12+rim)+shell*0.48;
 [branch] if (Deck.w>0.0 && d.z>-0.02)
@@ -62,7 +63,8 @@ float3 cloudTop = radiance*(1.12+rim)+shell*0.48;
                             gradient*0.82+(c.g-0.5)*0.32);
     float3 underside = shell*lerp(0.35,0.85,relief);
     float3 scatter = lerp(underside,cloudTop,direct*direct);
-    scatter += (1-density)*radiance*(rim*0.42+0.075);
+    // Thin edges pass light forward. That is the silver lining.
+    scatter += (1-density)*radiance*(0.075+min(1.1,0.22*single));
     scatter *= (1-0.74*shade);
     scatter = lerp(scatter,lerp(horizon,shell*0.37,shade),1-exp(-0.027*dist));
     through = 1-opacity;

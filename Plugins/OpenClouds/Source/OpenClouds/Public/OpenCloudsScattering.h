@@ -23,6 +23,19 @@ inline PhasePair LiquidPhase(double radiusMicrons)
             0.547506-x*(0.163778+0.024036*x)};
 }
 
+// Effective lobes for the native march, which adds one approximate order for all
+// repeated scattering. Rounded near the flat optimum of photon walks through 9.2
+// micron water. See Tools/check_radiance.py --fit. Never a property of the droplets.
+struct CloudLobes
+{
+    double peak = 0.90, broad = 0.63, weight = 0.97;
+    double strength = 1.80, occlusion = 0.05, eccentricity = 0.60, backward = 0.80;
+    // The named cloud types are drawn with about a quarter of a real optical depth
+    // to keep soft edges. Repeated light fades this much faster to make up for it.
+    // A storm core stands for hundreds of optical depths, so its ratio is larger.
+    double thinning = 4, storm = 10;
+};
+
 struct SlabLight
 {
     double reflected = 0;
