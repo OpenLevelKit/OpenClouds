@@ -67,6 +67,7 @@ float reach = leave-enter;
     float far = smoothstep(45000.0,90000.0,enter);
     colour = lerp(colour,(1.0-through)*horizon,far);
 }
+through = saturate((through-0.006)/0.994); // Close the ray cutoff without a step.
 colour += through*background;
 float3 skyColour = lerp(horizon*0.14,colour,start.z>Layer.x ? 1.0 : smoothstep(-0.32,-0.12,d.z));
 return max(0,skyColour+Shape.w*through*float3(0.55,0.66,0.95));

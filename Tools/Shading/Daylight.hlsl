@@ -12,5 +12,11 @@ float3 horizon = lerp(float3(0.020,0.034,0.067),float3(0.51,0.74,0.93),Sun.w);
 horizon = lerp(horizon,lerp(float3(0.45,0.21,0.18),float3(1.9,0.47,0.09),solar),twilight);
 float3 background = lerp(horizon,zenith,1-exp(-3.85*mu));
 background += radiance*(0.093*pow(solar,8)+0.57*pow(solar,170))*Sun.w;
-float sunDisc = (1-smoothstep(0.009,0.011,length(d-towards)))*Sun.w;
-background += sunDisc*11*radiance + nightLights;
+// Mean solar radius, 0.2666 degrees, with a soft pixel inside the edge. The
+// smaller disc keeps the energy of the old one by day. Real sunlight needs
+// a radiance near 1.0e5, beyond half floats and the ray cutoffs.
+float arc = length(d-towards);
+float sunDisc = saturate((0.004653-arc)/max(1.0e-5,fwidth(arc)))*Sun.w;
+// The directional light already supplies this highlight in reflections.
+sunDisc *= View.RenderingReflectionCaptureMask>0.0 ? 0.0 : 1.0;
+background += sunDisc*lerp(51.0,11.0,twilight)*radiance + nightLights;

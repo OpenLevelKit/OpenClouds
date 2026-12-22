@@ -354,7 +354,7 @@ void AOpenCloudSky::RefreshSky()
     if (!RainMaterial) RainMaterial = Instance(this,TEXT("/OpenClouds/Sky/M_Rain.M_Rain"));
     Streaks->SetMaterial(0,RainMaterial);
     // Apply the same diameters to the atmosphere disks and specular highlights.
-    Sun->SetLightSourceAngle(Earth ? 0.545f : 1.15f);
+    Sun->SetLightSourceAngle(Earth ? 0.545f : 0.533f);
     Moon->SetLightSourceAngle(Earth ? 0.568f : 2.1f);
     Sun->CloudShadowOnAtmosphereStrength = Earth ? 1.0f : 0.14f;
     Sun->CloudShadowOnSurfaceStrength = Earth ? 1.0f : 0.62f;

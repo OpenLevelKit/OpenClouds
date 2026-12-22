@@ -114,7 +114,9 @@ void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
         RefreshMeanBeam(F);
         Through = FMath::Max(0.f,MeanBeam);
     }
-    Sun->SetIntensity(float(GameSunLux*Elevation*(1-0.57*Shade)*Through+F.flash*1.3));
+    // The native cloud shadow map takes the rest of the beam. Without it, shade takes all.
+    const double Cover = Sun->bCastCloudShadows ? 0.57 : 1;
+    Sun->SetIntensity(float(GameSunLux*Elevation*(1-Cover*Shade)*Through+F.flash*1.3));
     Sun->SetLightColor(Four(1,0.91-0.32*LowSun,0.77-0.48*LowSun,1));
     // Mobile has one directional light slot. The sun needs it for the deck.
     const bool SunOnly = bBroken && !bNative && Elevation>0;
@@ -242,7 +244,10 @@ void AOpenCloudSky::UpdateWeather()
         LiquidMaterial->SetVectorParameterValue(TEXT("Sky"),Sky);
         LiquidMaterial->SetVectorParameterValue(TEXT("OriginCm"),OriginCm);
         LiquidMaterial->SetVectorParameterValue(TEXT("Medium"),PortableDeck ? Medium : FLinearColor::Transparent);
-        LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples,Gain));
+        // LiquidPath already darkens this source by about half of Shade.
+        const double Local = UsesEarthLighting() ? FMath::Clamp(LocalLight,0.f,1.f) : 1.;
+        const double Dim = FMath::Min(1.,Local/(1-0.5*Shade));
+        LiquidMaterial->SetVectorParameterValue(TEXT("Mist"),Four(L.fogDepth,L.fogExtinction,Samples,Gain*Dim));
         LiquidMaterial->SetVectorParameterValue(TEXT("Bank"),Four(L.bankX,L.bankY,L.bankRadius));
         LiquidMaterial->SetVectorParameterValue(TEXT("Phase"),Phase(S.liquid.radiusMicrons));
         LiquidMaterial->SetVectorParameterValue(TEXT("FogPhase"),Phase(S.liquid.fogRadiusMicrons));

@@ -125,6 +125,7 @@ if (Shape.x+Shape.y>0 && d.z>-0.45 && Deck.w>0)
         }
     }
 }
+through = saturate((through-0.009)/0.991); // Close the ray cutoff without a step.
 colour += through*background;
 if (Precip.x>0)
 {

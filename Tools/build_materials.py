@@ -121,7 +121,9 @@ def skydome(portable):
     else:
         sky = g.shader('Atmosphere and lunar sky',source('Celestial') + """
 float arc = length(viewDir-towards);
-float solarDisc = (1-smoothstep(0.011,0.0125,arc))*Sun.w;
+// True size. A brighter disc would show the step where cloud rays stop early.
+float solarDisc = saturate((0.004653-arc)/max(1.0e-5,fwidth(arc)))*Sun.w;
+solarDisc *= View.RenderingReflectionCaptureMask>0.0 ? 0.0 : 1.0;
 float haze = exp(-arc*9.5)*0.13*Sun.w;
 float3 warmth = lerp(float3(1,0.92,0.75),float3(1,0.46,0.15),Sky.x);
 return Air.rgb + nightLights + evening * float3(0.0018,0.004,0.012) + warmth*(solarDisc*8+haze);

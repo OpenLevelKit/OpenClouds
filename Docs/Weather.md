@@ -87,7 +87,7 @@ Use the receiving area and actual elapsed hydrological time. Litres equal `rateM
 | Choice | Native desktop | Projection |
 | --- | --- | --- |
 | Clouds | Unreal Volumetric Cloud, a 128³ procedural field and a separate 2D weather map | A lit weather layer, separate cirrus and up to 15 samples through the nearby tower |
-| Light | Sky Atmosphere, two directional lights, optional cloud shadows and real-time sky capture | Analytic sky, changing light and shade, no volumetric cloud shadow map |
+| Light | Sky Atmosphere, two directional lights, optional cloud shadows and real-time sky capture | Analytic sky, changing light and shade. With no volumetric cloud shadow map, cloud shade alone dims the sun |
 | Broken deck | Shaped volume, light function and haze shafts | Projected deck with the same light function, field and shafts |
 | Marine layer | Textured 3D density in the native volume | Scene-depth integration with 10, 18 or 30 intervals depending on quality |
 | Fog | Scene-depth integration to the first opaque surface | Same optical calculation |

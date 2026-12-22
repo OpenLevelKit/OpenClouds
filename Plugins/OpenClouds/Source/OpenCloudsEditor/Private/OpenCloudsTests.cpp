@@ -17,6 +17,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/ScopeExit.h"
+#include "ProceduralMeshComponent.h"
 #include <limits>
 
 namespace
@@ -277,7 +278,45 @@ bool FOpenCloudsLightTest::RunTest(const FString& Parameters)
     Sky->bManageSunAndSkyLight=true;
     Sky->SetEarthLighting(false);
     TestEqual(TEXT("Restore sun"),Sky->Sun->Intensity,Default);
-    TestEqual(TEXT("Restore size"),Sky->Sun->LightSourceAngle,1.15f);
+    TestEqual(TEXT("Restore size"),Sky->Sun->LightSourceAngle,0.533f);
+    // Under a storm the game dims streaks, and only with Earth lighting on.
+    Input.Preset = EOpenCloudsPreset::StormFront;
+    const auto Streak = [&](float Local)
+    {
+        Sky->LocalLight = Local;
+        FLinearColor Tint = FLinearColor::Black;
+        if (Sky->SetForecast(Input,990))
+            if (auto* Material = Cast<UMaterialInstanceDynamic>(Sky->Streaks->GetMaterial(0)))
+                Tint = Material->K2_GetVectorParameterValue(TEXT("Tint"));
+        return Tint.G;
+    };
+    const float Artistic = Streak(1);
+    TestTrue(TEXT("Rain streaks"),Artistic>0);
+    TestEqual(TEXT("Local light needs Earth lighting"),Streak(.1f),Artistic);
+    Sky->SetEarthLighting(true);
+    const float Full = Streak(1), Dim = Streak(.1f);
+    TestTrue(TEXT("Dim the rain with the ground"),Full>Artistic && FMath::IsNearlyEqual(Dim,.1f*Full,.02f*Full));
+    TestEqual(TEXT("Clamp the local light"),Streak(4),Full);
+    // Only the native sky has a cloud shadow map to finish shading the ground.
+    Sky->SetEarthLighting(false);
+    const auto Shaded = [&](EOpenCloudsRenderer Kind, bool bShadows)
+    {
+        Sky->bCloudShadows = bShadows;
+        Sky->SetRenderer(Kind,EOpenCloudsQuality::Balanced);
+        Sky->SetForecast(Input,990);
+        const double Shade = Sky->SampleWeather(FVector::ZeroVector).CloudShade;
+        TestTrue(TEXT("Storm overhead"),Shade>.7);
+        Input.Preset = EOpenCloudsPreset::Clear;
+        Sky->SetForecast(Input,990);
+        const float Open = Sky->Sun->Intensity;
+        Input.Preset = EOpenCloudsPreset::StormFront;
+        Sky->SetForecast(Input,990);
+        return FVector2D(Sky->Sun->Intensity/Open,Shade);
+    };
+    const auto Native = Shaded(EOpenCloudsRenderer::Volume,true);
+    TestTrue(TEXT("Leave shade to the shadow map"),FMath::IsNearlyEqual(Native.X,1-.57*Native.Y,.02));
+    for (const auto Drawn : {Shaded(EOpenCloudsRenderer::Volume,false),Shaded(EOpenCloudsRenderer::Projection,true)})
+        TestTrue(TEXT("Shade the sun without a shadow map"),FMath::IsNearlyEqual(Drawn.X,1-Drawn.Y,.02));
     return true;
 }
 

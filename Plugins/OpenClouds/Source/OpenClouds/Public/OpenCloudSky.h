@@ -238,6 +238,9 @@ public:
     TObjectPtr<UTextureCube> ReflectionSource;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering", meta=(ClampMin="0",ClampMax="10"))
     float AmbientScale = 1.0f;
+    /** Earth lighting only. Fraction of clear-sky light that reaches the ground here, supplied by the game. Dims rain streaks and ground fog under cloud. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rendering", meta=(ClampMin="0",ClampMax="1"))
+    float LocalLight = 1.0f;
     /** Apply to visible streaks at the observer. Pass exposure explicitly for other locations. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Rain", meta=(ClampMin="0",ClampMax="1"))
     float ObserverExposure = 1.0f;

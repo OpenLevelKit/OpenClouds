@@ -10,6 +10,8 @@ In a game, start at noon with **Clear**. Use one managed Open Cloud Sky with a l
 
 - In Blueprint use **Set Earth Lighting** and **Uses Earth Lighting**. The first stores a preference, the second reports what is active. Switching to projection or turning off light management disables the effect. Returning to a managed native volume restores the preference.
 - In C++ call `Sky->SetEarthLighting(true)`. Sample the weather as usual. To match existing camera-facing effects to the change in brightness, multiply their artistic radiance by `Sky->EmissionScale(Sample.SunDirection.Z)`. Leave opacity and extinction alone.
+- Under thick cloud, set **Local Light** to the fraction of clear-sky light that reaches the ground. It dims rain streaks and ground fog, which are not lit by the scene. The default of one changes nothing. It never alters the forecast, extinction, the sun or the sky light, and it has no effect without Earth lighting. Measure it with a gray card as described below.
+- Unreal 5.9 draws height fog over the clouds in the live sky capture even when **Visible in Real Time Sky Captures** is off. Dense rain haze then darkens the sky light. Compare the card with the fog component hidden, and return the difference through **Ambient Scale** if you add your own fog.
 - From [Unreal MCP](Automation.md), inspect the actor and use **SetCloudLighting** on a managed native sky. The forecast stays the same.
 
 ## Fly with Lumen
@@ -55,7 +57,7 @@ The [regression](../Tools/check_flight.py) samples a fixed part of the wing, whi
 
 **A light setting is different from ground illuminance.** In the tested UE 5.9 build the atmosphere attenuates both lights, even at the zenith. Leave the source values fixed as the sun descends. Resetting the sun to compensate at every angle would undo part of the sunset.
 
-The lights are white at the source. Sky Atmosphere supplies the slant-path colour. The native disk material uses both atmosphere light indices so the apparent sizes agree with the specular lights. Setting the luminance factor to white removes the default blue lift. The live skylight captures the scene with **Ambient Scale** as its multiplier. Start at one.
+The lights are white at the source. Sky Atmosphere supplies the slant-path colour. The native disk material uses both atmosphere light indices so the apparent sizes agree with the specular lights. Setting the luminance factor to white removes the default blue lift. The live skylight captures the scene with **Ambient Scale** as its multiplier. Start at one. The default and projected skies draw the disc at the same [mean solar radius of 0.267°](https://nssdc.gsfc.nasa.gov/planetary/factsheet/sunfact.html), with limited brightness, and leave it out of reflection captures because the directional light already supplies that highlight.
 
 The [light update](../Plugins/OpenClouds/Source/OpenClouds/Private/OpenCloudRendering.cpp) fades out each light only below the horizon. Above it, direct sunlight no longer varies with the camera's local weather. The cloud shadow map controls ground shadows with unit strength when **Cloud Shadows** is on. The atmospheric and surface strengths have separate controls inside Unreal.
 
