@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from Tools.benchmark_clouds import METRICS, MODES, check_commands, schedule, summarize, variants
+from Tools.benchmark_clouds import METRICS, MODES, check_commands, check_compiled, schedule, summarize, variants
 
 
 class Benchmark(unittest.TestCase):
@@ -40,6 +40,13 @@ class Benchmark(unittest.TestCase):
             self.assertEqual(flags, ["-CloudProjection"])
             check_commands("", flags)
         self.assertTrue(all(not flags for _, flags in variants("Compare","liquid").values()))
+
+    def test_compiled_before_measuring(self):
+        line = "Sky study compiling {} at frame {}\n".format
+        check_compiled(line(0, 230)+line(0, 700))
+        for text in ("", line(0, 230), line(3, 230)+line(0, 700), line(0, 230)+line(1, 700)):
+            with self.assertRaises(ValueError):
+                check_compiled(text)
 
     def test_paired_lighting(self):
         controls = variants("Balanced", "lighting")

@@ -83,6 +83,12 @@ def check_commands(text, extra):
                 raise ValueError("Flight sampling settings were not applied")
 
 
+def check_compiled(text):
+    counts = re.findall(r"Sky study compiling (\d+) at frame (\d+)", text)
+    if [frame for _, frame in counts] != ["230", "700"] or any(count != "0" for count, _ in counts):
+        raise ValueError("Shaders were still compiling during the measured frames")
+
+
 def profile(editor, project, choice, pairs, suite):
     folder = project.parent / "Saved/Profiling"
     # Installed engines may place CSVs in the per-user engine folder.
@@ -123,6 +129,7 @@ def profile(editor, project, choice, pairs, suite):
                 subprocess.run(command, stdout=console, stderr=subprocess.STDOUT, check=True, timeout=360)
             text = log.read_text(encoding="utf-8-sig", errors="replace")
             check_commands(text, extra)
+            check_compiled(text)
             new = re.findall(r"Writing CSV to file\s*:\s*([^\r\n]+?\.csv)", text)
             row = re.search(r"Sky study 1920 x 1080 / (\d+) streak budget / ([0-9.]+) mm/h / ([0-9.]+) m / ([0-9.]+) g/m3", text)
             if len(new) != 1 or not row or re.search(r"Error:|Fatal:|Failed to compile Material|Ensure condition", text):

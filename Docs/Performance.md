@@ -286,11 +286,30 @@ Times are milliseconds for the **whole scene**. Each figure takes the median of 
 
 The view from above is a costly case for ray-marched self-shadowing. Compare the appearance of the cloud top with Economy before trading detail for speed. The spread of the Balanced measurements above the deck was particularly wide. Unreal’s GPU timer and game frame intervals cover different work and frames can queue. Frame spikes affect the mean even when the median stays low. These numbers cannot isolate a pass or predict a frame rate on another device.
 
+## Broken deck costs
+
+`./Tools/benchmark.ps1 -Broken -Mode Balanced -Pairs 3` compares one Stratocumulus sky as an even sheet and as a [broken deck](BrokenClouds.md). It ran on Windows with a dedicated graphics card that was otherwise idle, using the Unreal Engine 5.9 Development editor in offscreen game mode, D3D12 SM6, 1920 × 1080, VSync off, no texture streaming or HUD. The CloudLab camera sits at 70 m and looks towards the sun. Weather is held at time 0. Each process captures 720 frames, uses the first 240 as warm-up and measures the last 480. The order reverses on each pass. Four modes, four skies and three passes make 48 processes.
+
+Figures are **median GPU milliseconds for the whole frame**, with the lowest and highest run medians for the full deck.
+
+| Mode | Even sheet | Broken deck (range) | Added | Without shafts | Without shafts or cloud shadows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Projection | 0.84 | 1.04 (1.04–1.04) | 0.20 | 0.90 | 0.89 |
+| Economy volume | 1.09 | 1.38 (1.38–1.39) | 0.29 | 1.30 | 0.99 |
+| Balanced volume | 1.13 | 1.87 (1.86–1.89) | 0.73 | 1.68 | 1.37 |
+| High volume | 1.32 | 3.01 (2.91–3.09) | 1.69 | 2.80 | 1.93 |
+
+Shafts add 0.09 to 0.21 ms. Set `HazeRangeMetres` to 0 to remove them. Turning off `bCloudShadows` saves about 0.3 ms at Economy and Balanced and 0.9 ms at High, but the sun then ignores the gaps. The median of the p95 frame times rose from 2.29 to 2.84 ms at Balanced and from 2.68 to 4.25 ms at High.
+
+The scene has little geometry, so a dense level may pay more for the light on the ground. The mobile preview was not timed. These figures do not predict another device, a console or a browser.
+
+The benchmark finishes shader compilation during the warm-up and rejects a run with anything left to compile. An earlier version did not, and reported a broken deck at Economy as cheaper than an even sheet because its material was not ready.
+
 ## What changes with quality
 
 The volume uses one cloud component, a 128³ procedural shape and detail texture, a 1024² weather texture, a conservative test for empty height bands and one approximate multiple-scattering octave. Economy uses cloud shadow maps. Balanced and High use ray-marched volume shadows. High raises view and reflection samples and enables per-sample atmospheric light transmittance. Assigning a fixed reflection cube can avoid continuous sky capture.
 
-The projection reuses the weather texture, estimates the lower cloud front, looks up the field towards the light for relief and integrates the local tower in at most 15 steps. Browser packaging excludes the 3D texture and all four desktop materials. The rain field uses a single mesh with a bounded number of quads. The vertex shader moves and recycles streaks. No actor or collision query is created per drop.
+The projection reuses the weather texture, estimates the lower cloud front, looks up the field towards the light for relief and integrates the local tower in at most 15 steps. Browser packaging excludes the 3D texture and all eight desktop materials. The rain field uses a single mesh with a bounded number of quads. The vertex shader moves and recycles streaks. No actor or collision query is created per drop.
 
 | Quality | Maximum streak quads per local player |
 | --- | ---: |
@@ -313,4 +332,4 @@ $editor = "$ue/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
 & $editor $file -run=pythonscript "-script=$PWD/Tools/build_materials.py" -AllowCommandletRendering -RenderOffscreen -d3d12 -sm6 -unattended -NoP4 -nosound
 ```
 
-For shader-only work skip the texture bake and set `OPENCLOUDS_MATERIALS` locally to a comma-separated selection of `volume,beer,stars,earth,projection,liquid,rain,terrain,airframe,meter`. Rebuild all affected graphs. Run `python -m unittest discover -s Tests` to check the embedded HLSL in eight source materials. This catches stale expressions, including edits to shared blocks. It does not validate wiring, shader compilation or a cooked build. Inspect [the shader source](../Tools/Shading), rerun the captures and scan the changed assets for local paths and metadata. Keep raw CSVs, logs, intermediate files and private verification stages outside version control.
+For shader-only work skip the texture bake and set `OPENCLOUDS_MATERIALS` locally to a comma-separated selection of `volume,beer,stars,earth,projection,liquid,rain,terrain,airframe,meter,broken,brokenbeer,brokensky,beams,window,shafts,skyshafts`. Rebuild all affected graphs. Run `python -m unittest discover -s Tests` to check the embedded HLSL in 15 source materials. This catches stale expressions, including edits to shared blocks. It does not validate wiring, shader compilation or a cooked build. Inspect [the shader source](../Tools/Shading), rerun the captures and scan the changed assets for local paths and metadata. Keep raw CSVs, logs, intermediate files and private verification stages outside version control.

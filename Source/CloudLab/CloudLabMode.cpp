@@ -192,6 +192,22 @@ void ACloudLabMode::Tick(float Seconds)
         AspectRatio_MaintainYFOV : AspectRatio_MaintainXFOV);
     if (!Output.IsEmpty() && Frame < 0) { ++Frame; return; }
     ++Frame;
+#if WITH_EDITOR
+    // The last 480 of 720 captured frames are measured. Shaders compile when a
+    // material is first drawn, and until then the material draws as something else.
+    // Finish them in the frames before and report anything left.
+    if (Output.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("CloudStudy")))
+    {
+        auto& Compiler = FAssetCompilingManager::Get();
+        if (Frame<=200 && Frame%10==0)
+        {
+            UMaterialInterface::SubmitRemainingJobsForWorld(GetWorld());
+            Compiler.FinishAllCompilation();
+        }
+        if (Frame==230 || Frame==700)
+            UE_LOG(LogTemp,Display,TEXT("Sky study compiling %d at frame %d"),Compiler.GetNumRemainingAssets(),Frame);
+    }
+#endif
     if (Output.IsEmpty()) Input(Player,Seconds);
     else Capture();
     if (Terrain)
