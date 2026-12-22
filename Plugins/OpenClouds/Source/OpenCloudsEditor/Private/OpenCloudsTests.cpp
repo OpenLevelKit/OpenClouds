@@ -8,6 +8,7 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
@@ -318,6 +319,107 @@ bool FOpenCloudsRenderTest::RunTest(const FString& Parameters)
     Clear.Liquid.FogGramsPerCubicMetre=Clear.Liquid.PathGramsPerSquareMetre=0;
     TestTrue(TEXT("Dry clear column"),Sky->SetForecast(Clear));
     TestFalse(TEXT("Skip transparent draw"),Sky->LiquidShell->IsVisible());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOpenCloudsBrokenTest,"OpenClouds.Runtime.Broken",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOpenCloudsBrokenTest::RunTest(const FString& Parameters)
+{
+    auto* Sky = SpawnTestSky();
+    if (!TestNotNull(TEXT("Weather actor"),Sky)) return false;
+    ON_SCOPE_EXIT { Sky->Destroy(); };
+    const FVector Origin = Sky->GetActorLocation();
+    FOpenCloudsForecast Input;
+    Input.Preset = EOpenCloudsPreset::Stratocumulus;
+    Input.StartHour = 14;
+    TestTrue(TEXT("Ordinary deck"),Sky->SetForecast(Input));
+    TestFalse(TEXT("Opt in only"),Sky->SampleWeather(Origin).bBrokenDeck || Sky->Shafts->IsVisible());
+    TestNull(TEXT("No light function by default"),Sky->Sun->LightFunctionMaterial.Get());
+    const auto* Plain = Sky->Clouds->GetMaterial()->GetMaterial();
+    const float Surface = Sky->Sun->CloudShadowOnSurfaceStrength;
+    // A project can put its own light function on the sun.
+    auto* Own = LoadObject<UMaterialInterface>(nullptr,TEXT("/OpenClouds/Native/M_SunBeams.M_SunBeams"));
+    Sky->Sun->SetLightFunctionMaterial(Own);
+    Sky->Sun->LightFunctionScale = FVector(77);
+    Sky->Sun->LightFunctionFadeDistance = 4321;
+    Sky->Sun->DisabledBrightness = .25f;
+    Sky->RefreshSky();
+    const auto Untouched = [&]
+    {
+        return Sky->Sun->LightFunctionMaterial.Get()==Own && Sky->Sun->LightFunctionScale==FVector(77) &&
+            Sky->Sun->LightFunctionFadeDistance==4321.f && Sky->Sun->DisabledBrightness==.25f;
+    };
+    TestTrue(TEXT("Keep a project's light function"),Untouched());
+    const float Daylight = Sky->Sun->Intensity;
+
+    Input.Broken.bEnabled = true;
+    Input.Broken.HazeRangeMetres = 40000;
+    for (auto Mode : {EOpenCloudsRenderer::Volume,EOpenCloudsRenderer::Projection})
+        for (auto Tier : {EOpenCloudsQuality::Economy,EOpenCloudsQuality::Balanced,EOpenCloudsQuality::High})
+        {
+            TestTrue(TEXT("Broken materials"),Sky->SetForecast(Input,60) && Sky->SetRenderer(Mode,Tier));
+            const auto* Beam = Sky->Sun->LightFunctionMaterial.Get();
+            if (!TestNotNull(TEXT("Light function"),Beam)) return false;
+            TestTrue(TEXT("Light function domain"),Beam->GetMaterial()->MaterialDomain==MD_LightFunction);
+            TestTrue(TEXT("Shafts"),Sky->Shafts->IsVisible());
+        }
+    // Low shadow quality turns light functions off. Shade must survive.
+    auto* Tier = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LightFunctionQuality"));
+    const FString Saved = Tier->GetString();
+    const float Portable = Sky->Sun->Intensity;
+    Tier->SetWithCurrentPriority(0);
+    TestTrue(TEXT("Low shadows"),Sky->Seek(60));
+    TestTrue(TEXT("Mean light on the projection"),Sky->Sun->Intensity<.9f*Portable && Sky->Sun->Intensity>.1f*Portable);
+    TestTrue(TEXT("Low shadows on the volume"),Sky->SetRenderer(EOpenCloudsRenderer::Volume,EOpenCloudsQuality::Balanced));
+    TestEqual(TEXT("Shadow map takes over"),Sky->Sun->CloudShadowOnSurfaceStrength,1.f);
+    Tier->SetWithCurrentPriority(*Saved);
+    TestTrue(TEXT("Shadows return"),Sky->Seek(60) && Sky->Sun->LightFunctionMaterial!=nullptr);
+    TestTrue(TEXT("Return to volume"),Sky->SetRenderer(EOpenCloudsRenderer::Volume,EOpenCloudsQuality::Balanced));
+    TestTrue(TEXT("Different cloud"),Sky->Clouds->GetMaterial()->GetMaterial()!=Plain);
+    TestEqual(TEXT("Only one ground shadow"),Sky->Sun->CloudShadowOnSurfaceStrength,0.f);
+    TestTrue(TEXT("Sun is not dimmed as a whole"),Sky->Sun->Intensity>=Daylight);
+
+    // The query spans sun and shade and follows the actor's origin.
+    double Least = 1, Most = 0;
+    for (int32 I=0; I<200; ++I)
+    {
+        const FVector P = Origin+FVector(I*9000.,I*-4000.,0);
+        const auto State = Sky->SampleWeather(P);
+        Least = FMath::Min(Least,State.CloudSunTransmission);
+        Most = FMath::Max(Most,State.CloudSunTransmission);
+        FOpenCloudsSample Moved;
+        AOpenCloudSky::EvaluateWeather(Input,60,Origin+FVector(5,6,7),P+FVector(5,6,7),1,Moved);
+        TestTrue(TEXT("Independent of the origin"),FMath::Abs(Moved.CloudSunTransmission-State.CloudSunTransmission)<1.e-6);
+    }
+    TestTrue(TEXT("Sun and shade"),Least<0.1 && Most>0.9);
+    TestEqual(TEXT("Above the deck"),Sky->SampleWeather(Origin+FVector(0,0,300000)).CloudSunTransmission,1.);
+
+    Input.Broken.HazeRangeMetres = 0;
+    TestTrue(TEXT("Clear air"),Sky->SetForecast(Input,60));
+    TestFalse(TEXT("Skip the haze draw"),Sky->Shafts->IsVisible());
+    // A storm keeps its own cloud, and each switch restores the original state.
+    auto Storm = Input;
+    Storm.Preset = EOpenCloudsPreset::StormFront;
+    TestTrue(TEXT("Storm"),Sky->SetForecast(Storm,60));
+    TestFalse(TEXT("Storm keeps its cloud"),Sky->SampleWeather(Origin).bBrokenDeck);
+    TestTrue(TEXT("Project light function restored"),Untouched());
+    Input.Broken.bEnabled = false;
+    TestTrue(TEXT("Restore"),Sky->SetForecast(Input));
+    TestTrue(TEXT("Original cloud"),Sky->Clouds->GetMaterial()->GetMaterial()==Plain);
+    TestEqual(TEXT("Original shadow strength"),Sky->Sun->CloudShadowOnSurfaceStrength,Surface);
+    TestEqual(TEXT("Original sun"),Sky->Sun->Intensity,Daylight);
+
+    Input.Broken.bEnabled = true;
+    Input.Broken.Cover = 1.2;
+    TestFalse(TEXT("Reject invalid cover"),Sky->SetForecast(Input));
+    TestFalse(TEXT("Keep the last sky"),Sky->Forecast.Broken.bEnabled);
+    Input.Broken.Cover = .6;
+    Input.StartHour = 0;
+    TestTrue(TEXT("Midnight"),Sky->SetForecast(Input));
+    TestEqual(TEXT("No beam at night"),Sky->SampleWeather(Origin).CloudSunTransmission,0.);
+    TestFalse(TEXT("No shafts at night"),Sky->Shafts->IsVisible());
+    TestTrue(TEXT("Moonlight"),Sky->Moon->Intensity>0);
     return true;
 }
 #endif

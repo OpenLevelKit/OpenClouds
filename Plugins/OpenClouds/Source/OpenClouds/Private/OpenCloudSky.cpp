@@ -69,6 +69,8 @@ OpenClouds::Settings FOpenCloudsForecast::Settings(double Seconds) const
     S.duration = StormSeconds;
     S.lightning = bLightning;
     S.liquid = Liquid.Settings(Seconds);
+    S.broken = {Broken.bEnabled,Broken.Cover,Broken.BaseMetres,Broken.DepthMetres,
+                Broken.OpticalDepth,Broken.RepeatMetres,Broken.HazeRangeMetres};
     return S;
 }
 
@@ -105,10 +107,15 @@ AOpenCloudSky::AOpenCloudSky()
     LiquidShell->SetupAttachment(RootComponent);
     LiquidShell->SetRelativeScale3D(FVector(180000));
     LiquidShell->SetTranslucentSortPriority(-100);
+    Shafts = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SunShafts"));
+    Shafts->SetupAttachment(RootComponent);
+    Shafts->SetRelativeScale3D(FVector(180000));
+    Shafts->SetTranslucentSortPriority(-101);
     Streaks = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("LocalRain"));
     Streaks->SetupAttachment(RootComponent);
     ConfigureSkyMesh(SkyDome);
     ConfigureSkyMesh(LiquidShell);
+    ConfigureSkyMesh(Shafts);
     ConfigureStreaks(Streaks);
 }
 
@@ -213,7 +220,8 @@ void AOpenCloudSky::SetEarthLighting(bool Enabled)
 
 bool AOpenCloudSky::IsWeatherReady() const
 {
-    return SkyDome->GetStaticMesh() && SkyMaterial && RainMaterial && LiquidMaterial && (!bNative || VolumeMaterial);
+    return SkyDome->GetStaticMesh() && SkyMaterial && RainMaterial && LiquidMaterial && (!bNative || VolumeMaterial) &&
+        (!bBroken || (BeamMaterial && ShaftMaterial && SunFieldTexture));
 }
 
 bool AOpenCloudSky::SampleAt(double Seconds, FVector WorldPositionCm, double Exposure, FOpenCloudsSample& Sample) const
@@ -252,6 +260,8 @@ bool AOpenCloudSky::EvaluateWeather(const FOpenCloudsForecast& Input, double Sec
     Sample.CellCentreCm = OriginCm+FVector(F.cellX,F.cellY,0)*1.e5;
     Sample.Lightning = F.flash;
     const OpenClouds::MetrePoint M{P.X*1000,P.Y*1000,P.Z*1000};
+    Sample.bBrokenDeck = F.broken.active;
+    Sample.CloudSunTransmission = F.broken.SunTransmission(M.x,M.y,M.z,F.sun.x,F.sun.y,F.sun.z);
     const auto Liquid = F.liquid.At(M.z,M.x,M.y);
     Sample.LiquidGramsPerCubicMetre = Liquid.waterGramsM3;
     Sample.LiquidExtinctionPerMetre = Liquid.extinctionPerM;
@@ -312,9 +322,13 @@ void AOpenCloudSky::RefreshSky()
 #endif
     const bool High = Quality==EOpenCloudsQuality::High;
     const bool Low = Quality==EOpenCloudsQuality::Economy;
+    bBroken = Forecast.Broken.bEnabled && OpenClouds::AcceptsBrokenDeck(static_cast<OpenClouds::Preset>(Forecast.Preset));
     if (bNative)
     {
-        VolumeMaterial = Instance(this,Low ? TEXT("/OpenClouds/Native/M_CloudBeer.M_CloudBeer") :
+        VolumeMaterial = Instance(this,
+            bBroken ? (Low ? TEXT("/OpenClouds/Native/M_BrokenBeer.M_BrokenBeer") :
+                             TEXT("/OpenClouds/Native/M_BrokenVolume.M_BrokenVolume")) :
+            Low ? TEXT("/OpenClouds/Native/M_CloudBeer.M_CloudBeer") :
                                              TEXT("/OpenClouds/Native/M_CloudVolume.M_CloudVolume"));
         Clouds->SetMaterial(VolumeMaterial);
         Clouds->SetReflectionViewSampleCountScale(Low ? 0.1f : 0.22f);
@@ -329,7 +343,8 @@ void AOpenCloudSky::RefreshSky()
     const bool Earth = UsesEarthLighting();
     Air->SetSkyLuminanceFactor(Earth ? FLinearColor::White : FLinearColor(1.42f,1.58f,1.77f));
     SkyDome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-    SkyMaterial = Instance(this,!bNative ? TEXT("/OpenClouds/Sky/M_SkyProjection.M_SkyProjection") :
+    SkyMaterial = Instance(this,!bNative ? (bBroken ? TEXT("/OpenClouds/Sky/M_BrokenSky.M_BrokenSky") :
+        TEXT("/OpenClouds/Sky/M_SkyProjection.M_SkyProjection")) :
         Earth ? TEXT("/OpenClouds/Native/M_EarthSky.M_EarthSky") : TEXT("/OpenClouds/Native/M_Starfield.M_Starfield"));
     SkyDome->SetMaterial(0,SkyMaterial);
     LiquidShell->SetStaticMesh(SkyDome->GetStaticMesh());
@@ -345,6 +360,7 @@ void AOpenCloudSky::RefreshSky()
     Sun->CloudShadowOnSurfaceStrength = Earth ? 1.0f : 0.62f;
     Sun->bCastCloudShadows = bNative && bCloudShadows;
     Sun->CloudShadowMapResolutionScale = High ? 2.f : 1.f;
+    ConfigureBroken();
     Sun->MarkRenderStateDirty();
     Sun->SetAtmosphereSunLight(bNative);
     Moon->SetAtmosphereSunLight(bNative);

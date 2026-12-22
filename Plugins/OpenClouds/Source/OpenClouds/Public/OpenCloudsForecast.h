@@ -1,6 +1,7 @@
 // A stateless, art-directed sky model. No engine headers or global random state.
 #pragma once
 
+#include "OpenCloudsBroken.h"
 #include "OpenCloudsOptics.h"
 #include <algorithm>
 #include <array>
@@ -71,11 +72,12 @@ struct Settings
     double duration = 1800;        // Simulated seconds for a single passage.
     bool lightning = false;
     LiquidSettings liquid{};
+    BrokenSettings broken{};
 };
 
 inline bool Valid(const Settings& s)
 {
-    return s.liquid.Valid() && s.sky < Preset::Count && s.startHour >= 0 && s.startHour < 24 &&
+    return s.liquid.Valid() && s.broken.Valid() && s.sky < Preset::Count && s.startHour >= 0 && s.startHour < 24 &&
         (s.daySeconds == 0 || (s.daySeconds >= 1 && s.daySeconds <= MaxSeconds)) &&
         s.latitude >= -90 && s.latitude <= 90 && s.dayOfYear >= 1 && s.dayOfYear <= 366 &&
         std::isfinite(s.northDegrees) && std::abs(s.northDegrees) <= 360 &&
@@ -111,6 +113,7 @@ struct Frame
 {
     Layer deck{};
     LiquidColumn liquid{};
+    BrokenDeck broken{};
     double veil = 0;
     Direction sun{}, wind{};
     double hour = 0, daylight = 0, twilight = 0;
@@ -135,12 +138,20 @@ struct Frame
         return RainAt(xKm,yKm,exposure)*(1-Ease(0.87,1.0,zKm/deck.baseKm));
     }
     Direction DropVelocity() const { return {0.34*wind.x,0.34*wind.y,-8.1}; }
+    // Broken cloud shades each place separately. Do not dim the whole scene as well.
     double CloudShade(double xKm, double yKm) const
     {
+        if (broken.active) return 0;
         return Saturate(0.74*Ease(0.42,1,deck.cover)*std::min(deck.extinction,1.) +
             0.72*core*Footprint(xKm,yKm));
     }
 };
+
+inline bool AcceptsBrokenDeck(Preset sky)
+{
+    return sky != Preset::Nimbostratus && sky != Preset::Cumulonimbus &&
+        sky != Preset::StormFront && sky != Preset::MarineLayer;
+}
 
 // Caller can keep the previous frame if a value from a tool or replay is invalid.
 inline bool Evaluate(const Settings& s, double seconds, Frame& out)
@@ -208,6 +219,16 @@ inline bool Evaluate(const Settings& s, double seconds, Frame& out)
     {
         f.liquid.bankX += f.wind.x*seconds*s.liquid.bankWind;
         f.liquid.bankY += f.wind.y*seconds*s.liquid.bankWind;
+    }
+    // A broken deck replaces a dry artistic layer and its veil. Storms, steady
+    // rain and the measured marine layer keep their own cloud.
+    if (s.broken.enabled && AcceptsBrokenDeck(s.sky))
+    {
+        f.broken = BrokenDeck::From(s.broken,s.seed,f.wind.x,f.wind.y,seconds);
+        f.deck.baseKm = s.broken.baseMetres*0.001;
+        f.deck.depthKm = s.broken.depthMetres*0.001;
+        f.deck.cover = s.broken.cover;
+        f.veil = 0;
     }
     out = f;
     return true;

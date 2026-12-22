@@ -102,7 +102,8 @@ void ACloudLabMode::Setup(APlayerController* Player)
         if (Root.IsEmpty() || FPaths::IsRelative(Root)) Root = FPaths::ProjectSavedDir()/TEXT("Screenshots/CloudLab");
         Output = Root/Run;
         bMeter = FParse::Param(FCommandLine::Get(),TEXT("CloudMeter"));
-        bRange = bMeter || FParse::Param(FCommandLine::Get(),TEXT("CloudRange"));
+        bBeams = FParse::Param(FCommandLine::Get(),TEXT("CloudBeams"));
+        bRange = bMeter || bBeams || FParse::Param(FCommandLine::Get(),TEXT("CloudRange"));
         IFileManager::Get().MakeDirectory(*Output,true);
         Weather->bPaused = true;
         Frame = -65;
@@ -151,6 +152,21 @@ void ACloudLabMode::Setup(APlayerController* Player)
         if (Flag(TEXT("CloudCrest"))) Select(Preset::MarineLayer,33.5,16.6,false,true);
         if (Flag(TEXT("CloudInterior"))) Select(Preset::MarineLayer,53.5,16.6,false,true);
         if (Flag(TEXT("CloudBank"))) SelectBank(750);
+        if (Flag(TEXT("CloudSheet")))
+        {
+            // The same sky with and without a broken deck, looking towards the sun.
+            FOpenCloudsForecast Sky;
+            Sky.Preset = Preset::Stratocumulus;
+            Sky.StartHour = DefaultHour;
+            Sky.Broken.bEnabled = Flag(TEXT("CloudDeck"));
+            if (Flag(TEXT("CloudNoHaze"))) Sky.Broken.HazeRangeMetres = 0;
+            Weather->bCloudShadows = !Flag(TEXT("CloudNoBeams"));
+            Weather->SetForecast(Sky,0);
+            Weather->RefreshSky();
+            Weather->Seek(0);
+            UE_LOG(LogTemp,Display,TEXT("Broken study %d haze %.0f shadows %d"),int32(Sky.Broken.bEnabled),
+                Sky.Broken.HazeRangeMetres,int32(Weather->bCloudShadows));
+        }
         Weather->SetRate(0);
         if (Flag(TEXT("CloudShelter"))) Weather->ObserverExposure = 0;
         int32 Width, Height;
@@ -239,7 +255,10 @@ void ACloudLabMode::Capture()
 {
 #if WITH_EDITOR
     if (bMeter) { CaptureLight(); return; }
+    if (bBeams) { CaptureBeams(); return; }
     if (bRange) { CaptureRange(); return; }
+    static const bool bBroken = FParse::Param(FCommandLine::Get(),TEXT("CloudBroken"));
+    if (bBroken) { CaptureBroken(); return; }
     static const bool bSplit = FParse::Param(FCommandLine::Get(),TEXT("CloudSplit"));
     if (bSplit) { CaptureSplit(); return; }
     static const bool bGrain = FParse::Param(FCommandLine::Get(),TEXT("CloudGrain"));

@@ -33,9 +33,13 @@ class BrowserReleaseTests(unittest.TestCase):
                 self.assertTrue((package.ROOT / name).read_text(encoding="utf-8").strip())
 
     def test_web_sky_inventory(self):
-        web = {"m_skyprojection", "t_weather", "m_rain", "m_ridge", "m_liquidpath", "m_airframe"}
+        sky = "cloudlab/plugins/openclouds/content/sky/"
+        web = {sky + name for name in ("m_skyprojection", "t_weather", "m_rain", "m_liquidpath",
+                                       "m_brokensky", "m_sunwindow", "m_sunshafts")}
+        web |= {"cloudlab/content/m_ridge", "cloudlab/content/m_airframe"}
         check_clouds(web)
-        for changed in (web - {"m_rain"}, web | {"t_vapour"}, web | {"m_cloudvolume"},
+        for changed in (web - {sky + "m_rain"}, web - {sky + "m_sunwindow"}, web - {sky + "m_brokensky"},
+                        web | {"cloudlab/plugins/openclouds/content/native/m_sunshafts"}, web | {"t_vapour"}, web | {"m_cloudvolume"},
                         web | {"m_earthsky"}, web | {"m_graycard"}):
             with self.assertRaises(ContainerError):
                 check_clouds(changed)

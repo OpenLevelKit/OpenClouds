@@ -147,6 +147,17 @@ for metres, fraction in ((100,.9238558), (200,.3427428), (400,.0060710)):
     target = dict(eye, x=eye["x"]+100*metres)
     beam = invoke("PlanCloudPath", forecast=runway, seconds=1250, startCm=eye, endCm=target)
     check(beam["bValid"] and abs(beam["directTransmission"]-fraction) < 1.e-6, "airstrip beams")
+# A broken deck has sun and shade at one time and carries them with the wind.
+broken = dict(preset="Stratocumulus", headingDegrees=0, windMetresPerSecond=8, startHour=15.5, broken=dict(bEnabled=True))
+def beam(x, t=0):
+    w = invoke("PlanClouds", forecast=broken, seconds=t, offset=dict(x=x,y=0,z=0))["weather"]
+    check(w["bBrokenDeck"] and 0 <= w["cloudSunTransmission"] <= 1, "broken deck sample")
+    return w["cloudSunTransmission"]
+row = [beam(x*30000) for x in range(40)]
+check(max(row) > .95 and min(row) < .05, "gaps and shade")
+check(all(abs(beam(x*30000+48000, 60)-row[x]) < 1.e-6 for x in (0, 7, 19)), "light moves with the wind")
+clear = invoke("PlanClouds", forecast=dict(preset="Stratocumulus", startHour=15.5), seconds=0, offset=origin)["weather"]
+check(not clear["bBrokenDeck"] and clear["cloudSunTransmission"] == 1, "no broken deck by default")
 invalid = dict(preset="MarineLayer", liquid=dict(effectiveRadiusMicrons=0))
 bad = call("call_tool", toolset_name="OpenCloudsEditor.OpenCloudsToolset", tool_name="PlanCloudPath",
            arguments=dict(forecast=invalid, startCm=origin, endCm=origin))

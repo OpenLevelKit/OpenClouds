@@ -333,6 +333,135 @@ void Front()
     assert(At(s,700).RainAt(100,-100) == 7);
 }
 
+// The analytic counterpart is a plane-parallel or fully covered layer. Area
+// statistics cover the whole repeat. Shadows use the same query as the sky.
+void BrokenCloud()
+{
+    assert(SunField::Get().Checksum() == 0xe0350a75u);
+    assert(Near(SunField::Get().At(0.2,0.7),SunField::Get().At(3.2,-1.3)));
+
+    Settings s;
+    s.sky = Preset::Stratocumulus;
+    s.daySeconds = 0;
+    const Frame plain = At(s,600);
+    assert(!plain.broken.active);
+    s.broken.enabled = true;
+    const Frame f = At(s,600);
+    const auto& d = f.broken;
+    assert(d.active && f.veil == 0 && Near(f.deck.baseKm,1.2) && Near(f.deck.depthKm,0.45));
+    assert(f.CloudShade(0,0) == 0 && Near(f.sun.z,plain.sun.z) && Near(f.RainAt(0,0),0));
+    for (int i=0; i<int(Preset::Count); ++i)
+    {
+        s.sky = Preset(i);
+        assert(At(s,600).broken.active == AcceptsBrokenDeck(s.sky));
+    }
+    s.sky = Preset::Stratocumulus;
+
+    // Limits of the direct beam.
+    const Direction sun = f.sun;
+    assert(sun.z > 0.1);
+    assert(d.SunTransmission(0,0,d.base+d.depth,sun.x,sun.y,sun.z) == 1);
+    assert(d.SunTransmission(0,0,0,1,0,0) == 0 && d.SunTransmission(0,0,0,0,0,-1) == 0);
+    assert(d.SunTransmission(0,0,0,std::sqrt(1-1e-4),0,0.01) == 0);
+    assert(BrokenDeck{}.SunTransmission(0,0,0,0,0,1) == 1);
+    auto extreme = s;
+    extreme.broken.cover = 0;
+    assert(At(extreme,0).broken.SunTransmission(50,60,0,0,0,1) == 1);
+
+    extreme.broken.hazeRangeMetres = 1000;
+    assert(Near(At(extreme,0).broken.haze,std::log(20.)/2000));
+
+    // Requested area, vertical depth and the view from the ground.
+    constexpr int n = 240;
+    for (double cover : {0.1,0.3,0.6,0.75,0.9})
+    {
+        auto test = s;
+        test.broken.cover = cover;
+        const auto deck = At(test,0).broken;
+        double deepest = 0, mean = 0;
+        int covered = 0;
+        for (int j=0; j<n; ++j)
+        for (int i=0; i<n; ++i)
+        {
+            const double x = (i+0.37)*deck.repeat/n, y = (j+0.61)*deck.repeat/n;
+            const double tau = deck.SlantDepth(x,y,0,0,0,1);
+            covered += tau >= 1;
+            deepest = std::max(deepest,tau);
+            mean += deck.SunTransmission(x,y,0,sun.x,sun.y,sun.z);
+        }
+        assert(std::abs(covered/double(n*n)-cover) < 0.003);
+        // Sparse decks never reach the full depth. Dense ones do.
+        const double most = std::min(1.,(1-deck.threshold)/BrokenDeck::Rim);
+        const double peak = test.broken.opticalDepth*BrokenDeck::Column(most)/BrokenDeck::Column(1);
+        assert(deepest <= peak+1e-9 && deepest > 0.93*peak);
+        assert(cover < 0.25 ? peak < 0.9*test.broken.opticalDepth : cover < 0.35 || Near(deepest,test.broken.opticalDepth));
+        assert(std::abs(mean/(n*n)-deck.MeanTransmission(sun.x,sun.y,sun.z)) < 0.03);
+    }
+    // Sides hide some gaps from below. The default is broken, 5/8 to 7/8 of the dome.
+    int seen = 0, rays = 0;
+    for (int k=0; k<60; ++k)
+    for (int e=0; e<20; ++e)
+    for (int a=0; a<36; ++a)
+    {
+        const double z = std::sin((10+80*(e+0.5)/20)*Radians), r = std::sqrt(1-z*z), q = a*10*Radians;
+        const int weight = int(1000*r);
+        rays += weight;
+        if (d.SlantDepth(k*2917.,k*k*631.,0,r*std::cos(q),r*std::sin(q),z) >= 1) seen += weight;
+    }
+    assert(seen > 0.625*rays && seen < 0.875*rays);
+
+    double worst = 0;
+    int lit = 0, dark = 0;
+    for (int i=0; i<400; ++i)
+    {
+        const double x = i*37.1-4000, y = 5000-i*61.3;
+        const double t = d.SunTransmission(x,y,0,sun.x,sun.y,sun.z);
+        assert(t >= 0 && t <= 1);
+        lit += t > 0.7;
+        dark += t < 0.3;
+        // The pattern repeats, and a shadow lies z cot(e) from its cloud.
+        assert(std::abs(t-d.SunTransmission(x-d.repeat,y+2*d.repeat,0,sun.x,sun.y,sun.z)) < 1e-7);
+        const double z = 700, reach = z/sun.z;
+        assert(std::abs(t-d.SunTransmission(x+sun.x*reach,y+sun.y*reach,z,sun.x,sun.y,sun.z)) < 1e-7);
+        // With a still sun the light moves over the ground at the wind speed.
+        const double later = 1000;
+        const auto next = At(s,600+later).broken;
+        assert(std::abs(t-next.SunTransmission(x+f.wind.x*later,y+f.wind.y*later,0,sun.x,sun.y,sun.z)) < 1e-6);
+        // Transmission along the ray inside the cloud never falls towards the sun.
+        double last = 0;
+        for (int k=0; k<=9; ++k)
+        {
+            const double h = d.base+d.depth*k/9, r = h/sun.z;
+            const double inside = d.SunTransmission(x+sun.x*r,y+sun.y*r,h,sun.x,sun.y,sun.z);
+            worst = std::max(worst,last-inside);
+            last = inside;
+        }
+        assert(last == 1);
+    }
+    assert(lit > 40 && dark > 40 && worst < 0.05);
+
+    // Exact replay in any order, including the last valid second.
+    const auto end = At(s,MaxSeconds).broken;
+    At(s,3);
+    const auto again = At(s,MaxSeconds).broken;
+    assert(end.driftX == again.driftX && end.driftY == again.driftY);
+    assert(end.driftX >= 0 && end.driftX < 1 && end.driftY >= 0 && end.driftY < 1);
+    auto other = s;
+    other.seed = s.seed+1;
+    assert(At(other,600).broken.driftX != d.driftX);
+
+    for (auto field : {&BrokenSettings::cover,&BrokenSettings::baseMetres,&BrokenSettings::depthMetres,
+        &BrokenSettings::opticalDepth,&BrokenSettings::repeatMetres,&BrokenSettings::hazeRangeMetres})
+        for (double bad : {std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),-1.,1e9})
+        {
+            auto invalid = s;
+            invalid.broken.*field = bad;
+            assert(!Valid(invalid));
+            invalid.broken.enabled = false;
+            assert(Valid(invalid) && !At(invalid,0).broken.active);
+        }
+}
+
 void ProfilesAndInvalidInputs()
 {
     Settings s;
@@ -380,6 +509,7 @@ int main()
     MovingFog();
     FogTrack();
     Front();
+    BrokenCloud();
     ProfilesAndInvalidInputs();
-    std::cout << "Passed liquid optics, periodic texture, forecast, solar clock, local rain, replay and invalid input tests.\n";
+    std::cout << "Passed liquid optics, periodic texture, broken cloud, forecast, solar clock, local rain, replay and invalid input tests.\n";
 }

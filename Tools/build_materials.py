@@ -151,6 +151,79 @@ def meter():
            (g.node('Constant',r=0),prop.MP_SPECULAR))
 
 
+def deck(g):
+    # The sky replaces this default with its generated field at runtime.
+    return dict(SunField=g.texture('SunField','Sky/T_Weather'),Layer=g.vec('Layer',1200,450,1/12000,0.05),
+                Rank=g.vec('Rank',0.3,0.34,0,0),OriginCm=g.vec('OriginCm',0,0,0,24))
+
+
+def broken_volume(economy=False):
+    g = Graph('Native/M_BrokenBeer' if economy else 'Native/M_BrokenVolume', material_domain=u.MaterialDomain.MD_VOLUME,
+              blend_mode=u.BlendMode.BLEND_ADDITIVE,used_with_volumetric_cloud=True)
+    height = (g.node('CloudSampleAttribute'),'Altitude')
+    place = dict(HeightCm=height,WorldCm=g.node('WorldPosition'),**deck(g))
+    medium = g.shader('Broken deck extinction',source('BrokenVolume'),
+                      VolumeTex=g.texture('VolumeTex','Native/T_Vapour'),**place)
+    bound = g.shader('Empty places in the deck',source('BrokenBand'),**place)
+    lighting = g.node('VolumetricAdvancedMaterialOutput', gray_scale_material=True,
+                      ray_march_volume_shadow=not economy, multi_scattering_approximation_octave_count=1,
+                      const_multi_scattering_contribution=0.72,const_multi_scattering_occlusion=0.34,
+                      const_multi_scattering_eccentricity=0.43,const_phase_g=-0.58,
+                      const_phase_g2=0.19,const_phase_blend=0.25)
+    wire(bound,lighting,'ConservativeDensity')
+    flash = g.shader('Lightning and diffuse fill',source('Diffuse'),SampleData=medium,
+                     Transport=g.vec('Transport',0,0,0,0),Shape=g.vec('Shape',0,0,0.7,0))
+    g.save((g.node('Constant3Vector',constant=u.LinearColor(0.995,0.995,0.995,1)),prop.MP_BASE_COLOR),
+           (g.shader('Extinction per metre','return SampleData.xxx;',SampleData=medium),prop.MP_SUBSURFACE_COLOR),
+           (flash,prop.MP_EMISSIVE_COLOR))
+
+
+def beams(window):
+    # World position is exact at any distance but cannot enter the atlas. The
+    # window maps one atlas tile and serves mobile forward and lit water.
+    g = Graph('Sky/M_SunWindow' if window else 'Native/M_SunBeams',
+              material_domain=u.MaterialDomain.MD_LIGHT_FUNCTION,
+              **({'force_compatible_with_light_function_atlas': True} if window else {}))
+    inputs = dict(Sun=g.vec('Sun',0.6,0,0.8,1),**deck(g))
+    if window:
+        inputs.pop('OriginCm')
+        light = g.shader('Sun through a deck across one window',source('SunWindow'),
+                         UV=g.node('TextureCoordinate'),Corner=g.vec('Corner',0,0,0,0),
+                         AxisU=g.vec('AxisU',4096,0,0,0),AxisV=g.vec('AxisV',0,4096,0,0),**inputs)
+    else:
+        light = g.shader('Sun through a deck',source('SunBeams'),WorldCm=g.node('WorldPosition'),**inputs)
+    g.save((light,prop.MP_EMISSIVE_COLOR))
+
+
+def shafts(native):
+    g = Graph('Native/M_SunShafts' if native else 'Sky/M_SunShafts',shading_model=unlit,two_sided=True,
+              disable_depth_test=True,blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+              cast_ray_traced_shadows=False,use_translucency_vertex_fog=False)
+    beam = g.vec('Beam',6.9,6.3,5.3,1)
+    ambient = g.vec('Ambient',0.2,0.3,0.4,0)
+    if native:
+        # Light at the ground after the atmosphere, and the mean sky around it.
+        beam = g.shader('Sun below the atmosphere','return float4(Ground.rgb,Beam.a);',4,Beam=beam,
+                        Ground=g.node('SkyAtmosphereLightIlluminanceOnGround',light_index=0))
+        ambient = g.shader('Mean sky','return Air.rgb;',Air=g.node('SkyAtmosphereDistantLightScatteredLuminance'))
+    integral = g.shader('Sunlit haze to first opaque surface',source('SunShafts'),4,
+        ToEye=g.node('CameraVectorWS'),Depth=g.node('SceneDepth'),EyeDepth=g.node('PixelDepth'),
+        CameraCm=g.node('CameraPositionWS'),WorldCm=g.node('WorldPosition'),
+        Pixel=g.shader('Pixel','return Parameters.SvPosition.xy;',2),Beam=beam,Ambient=ambient,
+        Sun=g.vec('Sun',0.6,0,0.8,1),Haze=g.vec('Haze',0.0001,0.95,0.65,0),Gain=g.vec('Gain',1,0,0,0),**deck(g))
+    g.save((g.shader('Scattered light','return Air.rgb;',Air=integral),prop.MP_EMISSIVE_COLOR),
+           (g.shader('Lost direct light','return Air.a;',1,Air=integral),prop.MP_OPACITY))
+
+
+def broken_sky():
+    g = Graph('Sky/M_BrokenSky',shading_model=unlit,is_sky=True,two_sided=True,cast_ray_traced_shadows=False)
+    sky = g.shader('Projected broken deck',source('BrokenSky'),ToEye=g.node('CameraVectorWS'),
+        Field=g.texture('Field','Sky/T_Weather'),Sky=g.vec('Sky',0,0,0,0),Sun=g.vec('Sun',0.6,0,0.8,1),
+        Shape=g.vec('Shape',0,0,0.7,0),CameraCm=g.node('CameraPositionWS'),
+        Pixel=g.shader('Pixel','return Parameters.SvPosition.xy;',2),**deck(g))
+    g.save((sky,prop.MP_EMISSIVE_COLOR))
+
+
 def liquid():
     g = Graph('Sky/M_LiquidPath',shading_model=unlit, two_sided=True,disable_depth_test=True,
               blend_mode=u.BlendMode.BLEND_TRANSLUCENT,cast_ray_traced_shadows=False,
@@ -216,7 +289,10 @@ return (1-Visible)*Climate.rgb+0.43*Visible*(Rock+0.036)*Climate.rgb;
 
 builders = dict(volume=volume, beer=lambda: volume(True), stars=lambda: skydome(False),
                 projection=lambda: skydome(True), earth=earth, meter=meter, liquid=liquid,
-                rain=shower, terrain=terrain, airframe=airframe)
+                rain=shower, terrain=terrain, airframe=airframe,
+                broken=broken_volume, brokenbeer=lambda: broken_volume(True), brokensky=broken_sky,
+                beams=lambda: beams(False), window=lambda: beams(True),
+                shafts=lambda: shafts(True), skyshafts=lambda: shafts(False))
 selection = os.environ.get("OPENCLOUDS_MATERIALS", "all")
 for key in (builders if selection == "all" else selection.split(",")):
     builders[key]()

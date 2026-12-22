@@ -32,6 +32,13 @@ double EarthFill(double Tau, double Mu)
     return OpenClouds::Ease(0.10,0.45,Mu)*(1 + Unit*Mu*Missing);
 }
 
+// Changing this distance recreates the cloud, so round up to a few steps.
+float SlantStep(double Km)
+{
+    const double Step = FMath::Pow(1.25,FMath::CeilToDouble(FMath::LogX(1.25,FMath::Clamp(Km,0.35,3.0))-1.e-6));
+    return float(FMath::Min(3.0,Step));
+}
+
 double SeedShift(int Seed)
 {
     uint32 H = uint32(Seed)*747796405u + 2891336453u;
@@ -71,6 +78,13 @@ float AOpenCloudSky::LiveAmbient(double Gain)
     return AmbientScale*float(FMath::Min(1.,Gain/StaleSkyGain));
 }
 
+// Colour and strength of the game sun without cloud shade.
+FLinearColor AOpenCloudSky::PortableSun(const OpenClouds::Frame& F)
+{
+    const double Beam = GameSunLux*OpenClouds::Ease(-0.065,0.10,F.sun.z);
+    return Four(Beam,Beam*(0.91-0.32*F.twilight),Beam*(0.77-0.48*F.twilight),1);
+}
+
 void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
 {
     if (!bManageSunAndSkyLight) return;
@@ -93,9 +107,18 @@ void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
     const double Elevation = OpenClouds::Ease(-0.065,0.10,F.sun.z);
     const double Night = 1-F.daylight;
     const double LowSun = F.twilight;
-    Sun->SetIntensity(float(GameSunLux*Elevation*(1-0.57*Shade)+F.flash*1.3));
+    // Without light functions the projection can only dim the whole sun.
+    double Through = 1;
+    if (bBroken && !bNative && !bLightFunctions && bCloudShadows)
+    {
+        RefreshMeanBeam(F);
+        Through = FMath::Max(0.f,MeanBeam);
+    }
+    Sun->SetIntensity(float(GameSunLux*Elevation*(1-0.57*Shade)*Through+F.flash*1.3));
     Sun->SetLightColor(Four(1,0.91-0.32*LowSun,0.77-0.48*LowSun,1));
-    Moon->SetIntensity(float(0.26*Night*(1-0.72*Shade)));
+    // Mobile has one directional light slot. The sun needs it for the deck.
+    const bool SunOnly = bBroken && !bNative && Elevation>0;
+    Moon->SetIntensity(SunOnly ? 0.f : float(0.26*Night*(1-0.72*Shade)));
     Moon->SetLightColor(FLinearColor(0.48f,0.64f,1.f));
     SkyLight->SetIntensity(float(Ambient*(bNative && !ReflectionSource ? 1.6 : 1.17)*
         (0.23+0.77*F.daylight)*(1-0.59*Shade)));
@@ -104,16 +127,25 @@ void AOpenCloudSky::UpdateLight(const OpenClouds::Frame& F, double Shade)
 
 void AOpenCloudSky::UpdateWeather()
 {
-    if (!IsWeatherReady()) return;
+    if (!SkyDome->GetStaticMesh()) return;
     const auto S = Forecast.Settings(WeatherSeconds);
     OpenClouds::Frame F;
     if (!OpenClouds::Evaluate(S,WeatherSeconds,F)) return;
+    if (F.broken.active!=bBroken)
+    {
+        // Entering or leaving broken cloud selects other materials. The
+        // refresh evaluates the same instant again with those in place.
+        RefreshSky();
+        return;
+    }
+    if (!IsWeatherReady()) return;
     const FVector Eye = Observer();
     // Recenter only after substantial travel to avoid a transform update every frame.
     if (FVector::DistSquared(Eye,SkyDome->GetComponentLocation())>FMath::Square(1000000.))
     {
         SkyDome->SetWorldLocation(Eye);
         LiquidShell->SetWorldLocation(Eye);
+        Shafts->SetWorldLocation(Eye);
     }
     const FVector Origin = GetActorLocation()*1.e-5;
     const FVector ViewKm = Eye*1.e-5-Origin;
@@ -134,9 +166,10 @@ void AOpenCloudSky::UpdateWeather()
     };
     // The native volume emits above the separate fog pass. Do not brighten
     // the cloud base with light scattered by fog below the cloud.
-    const bool EarthDeck = Marine && UsesEarthLighting();
-    const double Tau = L.extinction*L.depth;
-    const auto Budget = EarthDeck ? OpenClouds::SolarBudget(Tau,
+    const bool Broken = F.broken.active;
+    const bool EarthDeck = (Marine || Broken) && UsesEarthLighting();
+    const double Tau = Broken ? F.broken.extinction*F.broken.depth*OpenClouds::BrokenDeck::Column(1) : L.extinction*L.depth;
+    const auto Budget = EarthDeck || Broken ? OpenClouds::SolarBudget(Tau,
         OpenClouds::LiquidPhase(S.liquid.radiusMicrons).MeanCosine(),F.sun.z) : L.ColumnLight(S.liquid,F.sun.z);
     const double Fill = EarthDeck ? EarthFill(Tau,F.sun.z) : 1.0;
     const double Gain = EmissionScale(F.sun.z);
@@ -154,13 +187,15 @@ void AOpenCloudSky::UpdateWeather()
         // Only change this component. Leave renderer-wide settings alone.
         const bool Low = Quality==EOpenCloudsQuality::Economy;
         const bool High = Quality==EOpenCloudsQuality::High;
-        Clouds->SetViewSampleCountScale(Marine ? (Low ? 2.0f : High ? 8.f : 5.75f)
+        const bool Thin = Marine || F.broken.active;
+        Clouds->SetViewSampleCountScale(Thin ? (Low ? 2.0f : High ? 8.f : 5.75f)
                                                 : (Low ? 0.64f : High ? 2.35f : 1.47f));
-        Clouds->SetShadowViewSampleCountScale(Marine ? (High ? 1.55f : 0.95f) : (High ? 1.08f : 0.54f));
-        Clouds->SetShadowTracingDistance(Marine ? float(FMath::Clamp(0.002*L.depth,0.35,3.0)) : 15.f);
-        const double Base = Marine ? FMath::Max(0.,(L.base-0.10*L.depth*S.liquid.relief)*0.001)
+        Clouds->SetShadowViewSampleCountScale(Thin ? (High ? 1.55f : 0.95f) : (High ? 1.08f : 0.54f));
+        Clouds->SetShadowTracingDistance(Marine ? float(FMath::Clamp(0.002*L.depth,0.35,3.0)) :
+            F.broken.active ? SlantStep(D.depthKm/FMath::Max(0.1,F.sun.z)) : 15.f);
+        const double Base = F.broken.active ? D.baseKm : Marine ? FMath::Max(0.,(L.base-0.10*L.depth*S.liquid.relief)*0.001)
             : (F.local || F.peak>0) ? 0.045 : D.baseKm;
-        const double Top = Marine ? (L.base+(1+0.505*S.liquid.relief)*L.depth)*0.001 :
+        const double Top = F.broken.active ? D.baseKm+D.depthKm : Marine ? (L.base+(1+0.505*S.liquid.relief)*L.depth)*0.001 :
             F.local ? 1.26*S.altitudeScale + 11.50*S.depthScale : D.baseKm+D.depthKm;
         const float Span = float(FMath::Max(Top,F.veil>0 ? 8.7 : 0.)-Base);
         if (Clouds->LayerBottomAltitude != float(Base)) Clouds->SetLayerBottomAltitude(float(Base));
@@ -214,5 +249,6 @@ void AOpenCloudSky::UpdateWeather()
         LiquidMaterial->SetVectorParameterValue(TEXT("Transport"),Transport);
         if (PortableDeck) Motion(LiquidMaterial);
     }
+    if (bBroken) UpdateBroken(F,Eye);
     UpdateStreaks(F,Eye);
 }

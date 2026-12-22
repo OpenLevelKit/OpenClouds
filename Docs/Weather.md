@@ -37,6 +37,8 @@ The two liquid presets use **Liquid** settings. Enter their heights in metres, w
 
 For artistic layers, use **Cover Bias** to open gaps or fill them. **Altitude Scale** moves the base. **Depth Scale** changes thickness. **High Cover Scale** adjusts the optional secondary layer between 7.3 and 8.7 km, independently of the main cloud. The reported main base and top describe the envelope. Individual rays can miss the cloud. A clear profile has no optical density.
 
+For sunlight through gaps and moving shadows, enable [Broken](BrokenClouds.md) on a dry preset.
+
 ## Set direction, time and scale
 
 - Place one sky upright at unit scale. Its position is the weather origin. Distances in the level and actor queries use centimetres. The XY plane follows Unreal world axes. Heading zero travels towards +X, 90° towards +Y. The heading gives the direction **towards** which the cloud moves.
@@ -86,6 +88,7 @@ Use the receiving area and actual elapsed hydrological time. Litres equal `rateM
 | --- | --- | --- |
 | Clouds | Unreal Volumetric Cloud, a 128³ procedural field and a separate 2D weather map | A lit weather layer, separate cirrus and up to 15 samples through the nearby tower |
 | Light | Sky Atmosphere, two directional lights, optional cloud shadows and real-time sky capture | Analytic sky, changing light and shade, no volumetric cloud shadow map |
+| Broken deck | Shaped volume, light function and haze shafts | Projected deck with the same light function, field and shafts |
 | Marine layer | Textured 3D density in the native volume | Scene-depth integration with 10, 18 or 30 intervals depending on quality |
 | Fog | Scene-depth integration to the first opaque surface | Same optical calculation |
 | Rain | Streaks plus a low participating medium | Streaks plus projected curtains |

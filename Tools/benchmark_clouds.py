@@ -94,6 +94,10 @@ def profile(editor, project, choice, pairs, suite):
     if suite == "liquid":
         options = {"above":["-CloudFlight"], "inside":["-CloudInterior"],
                    "fog":["-CloudFog"], "bank":["-CloudFog","-CloudBank"]}
+    if suite == "broken":
+        deck = ["-CloudSheet", "-CloudDeck"]
+        options = {"sheet":["-CloudSheet"], "deck":deck, "nohaze":[*deck, "-CloudNoHaze"],
+                   "nobeams":[*deck, "-CloudNoHaze", "-CloudNoBeams"]}
     if suite in ("flight", "lighting"):
         options = {"above":["-CloudFlight"], "crest":["-CloudCrest"], "inside":["-CloudInterior"]}
     settings = variants(choice, suite)
@@ -135,6 +139,12 @@ def profile(editor, project, choice, pairs, suite):
                     or (suite == "lighting" and "r.GenerateMeshDistanceFields:1" not in text)
                     or float(row[2]) != (36 if detail == "rain" else 0)):
                 raise ValueError("Incorrect renderer, streak budget or rainfall")
+            if suite == "broken":
+                state = re.search(r"Broken study (\d) haze (\d+) shadows (\d)", text)
+                expected = {"sheet":("0", "50000", "1"), "deck":("1", "50000", "1"),
+                            "nohaze":("1", "0", "1"), "nobeams":("1", "0", "0")}
+                if not state or state.groups() != expected[detail]:
+                    raise ValueError("Incorrect broken deck")
             if suite in ("liquid", "flight", "lighting"):
                 height, mass = map(float, row.group(3, 4))
                 expected = {"above":(850, 0), "crest":(638.193, 0), "inside":(390.18, .2446), "fog":(22, .038), "bank":(22, .095)}
@@ -158,6 +168,6 @@ def profile(editor, project, choice, pairs, suite):
 
 if __name__ == "__main__":
     editor, project, mode, pairs, *arg = sys.argv[1:]
-    if arg and arg not in (["liquid"], ["flight"], ["lighting"], ["weather"]):
-        raise ValueError("Expected liquid, flight, lighting or weather")
+    if arg and arg not in (["liquid"], ["flight"], ["lighting"], ["broken"], ["weather"]):
+        raise ValueError("Expected liquid, flight, lighting, broken or weather")
     profile(Path(editor), Path(project), mode, int(pairs), arg[0] if arg else "weather")

@@ -59,11 +59,14 @@ private:
 #if WITH_EDITOR
     bool bRange = false;
     bool bMeter = false;
+    bool bBeams = false;
     void CaptureLight();
     void CaptureRange();
     void CaptureSplit();
     void CaptureFlight(bool Sequence);
     void CaptureGrain();
+    void CaptureBeams();
+    void CaptureBroken();
 #endif
 };
 

@@ -13,6 +13,13 @@ class MaterialTests(unittest.TestCase):
         plugin = ROOT / "Plugins/OpenClouds/Content"
         game = ROOT / "Content/CloudLab"
         expressions = {
+            plugin / "Native/M_BrokenBeer": ("BrokenVolume", "BrokenBand", "Diffuse"),
+            plugin / "Native/M_BrokenVolume": ("BrokenVolume", "BrokenBand", "Diffuse"),
+            plugin / "Native/M_SunBeams": ("SunBeams",),
+            plugin / "Native/M_SunShafts": ("SunShafts",),
+            plugin / "Sky/M_BrokenSky": ("BrokenSky",),
+            plugin / "Sky/M_SunShafts": ("SunShafts",),
+            plugin / "Sky/M_SunWindow": ("SunWindow",),
             plugin / "Native/M_CloudBeer": ("Volume", "Conservative", "Diffuse"),
             plugin / "Native/M_CloudVolume": ("Volume", "Conservative", "Diffuse"),
             plugin / "Native/M_EarthSky": ("Stars",),

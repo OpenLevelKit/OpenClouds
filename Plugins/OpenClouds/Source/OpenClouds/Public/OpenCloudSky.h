@@ -12,6 +12,7 @@ class UProceduralMeshComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UStaticMeshComponent;
+class UTexture2D;
 class UTextureCube;
 class UVolumetricCloudComponent;
 
@@ -32,6 +33,47 @@ UENUM(BlueprintType)
 enum class EOpenCloudsQuality : uint8
 {
     Economy, Balanced, High
+};
+
+/** A dry, broken deck of water cloud with matching ground light and shafts.
+ * Applies to every preset except Nimbostratus, Cumulonimbus, StormFront and MarineLayer. */
+USTRUCT(BlueprintType)
+struct OPENCLOUDS_API FOpenCloudsBroken
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds")
+    bool bEnabled = false;
+    /** Fraction of the plan area with a vertical optical depth of at least one. The sky looks fuller from the ground. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds", meta=(ClampMin="0", ClampMax="1"))
+    double Cover = 0.60;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds", meta=(ClampMin="100", ClampMax="6000"))
+    double BaseMetres = 1200;
+    /** Thickness of the tallest cloud. Below about 30% cover every cloud is shallower. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds", meta=(ClampMin="50", ClampMax="1500"))
+    double DepthMetres = 450;
+    /** Vertical optical depth through the thickest cloud. Below about 30% cover every cloud is thinner. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds", meta=(ClampMin="2", ClampMax="80"))
+    double OpticalDepth = 14;
+    /** Distance at which the cloud pattern repeats. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds", meta=(ClampMin="4000", ClampMax="60000"))
+    double RepeatMetres = 12000;
+    /** Optical range of the haze below the cloud base, which makes the shafts visible.
+     * Zero removes the haze. Other values below 2000 act as 2000. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds", meta=(ClampMin="0", ClampMax="200000"))
+    double HazeRangeMetres = 50000;
+};
+
+/** Settings borrowed from the sun while a broken deck lights the ground. */
+USTRUCT()
+struct FOpenCloudsSunState
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<UMaterialInterface> Function;
+    UPROPERTY() FVector Scale = FVector::OneVector;
+    UPROPERTY() FVector Place = FVector::ZeroVector;
+    UPROPERTY() float Fade = 0;
+    UPROPERTY() float Dim = 0;
+    UPROPERTY() float Rays = 1;
 };
 
 USTRUCT(BlueprintType)
@@ -79,6 +121,9 @@ struct OPENCLOUDS_API FOpenCloudsForecast
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Optics")
     FOpenCloudsLiquid Liquid;
 
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenClouds|Broken")
+    FOpenCloudsBroken Broken;
+
     /** Resolve optional fog observations at the same time passed to Evaluate. */
     OpenClouds::Settings Settings(double Seconds = 0) const;
 };
@@ -98,6 +143,11 @@ struct OPENCLOUDS_API FOpenCloudsSample
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Coverage = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Anvil = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double CloudShade = 0;
+    /** A broken deck is active, so CloudSunTransmission varies with position. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") bool bBrokenDeck = false;
+    /** Direct beam through the broken deck towards the sun, zero to one. Zero below the horizon.
+     * Stays at one by day without a broken deck. Excludes liquid layers, haze and geometry. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double CloudSunTransmission = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double RainMmPerHour = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") FVector CellCentreCm = FVector::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="OpenClouds") double Lightning = 0;
@@ -172,6 +222,12 @@ public:
     EOpenCloudsQuality Quality = EOpenCloudsQuality::Balanced;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
     bool bCloudShadows = true;
+    /** Width of the area lit through a broken deck when the light function atlas supplies it.
+     * Zero uses exact world positions on desktop and 4096 m on mobile.
+     * Shade is exact to 0.375 of the width from the camera and becomes the mean light at 0.47.
+     * Only for ground below the cloud base. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering", meta=(ClampMin="0", ClampMax="32768"))
+    float SunlightWindowMetres = 0;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenClouds|Rendering")
     bool bManageSunAndSkyLight = true;
     /** Native managed lights only. Requires an HDR exposure range in the game camera. */
@@ -240,6 +296,9 @@ public:
     /** Composites surface fog and portable liquid decks to opaque scene depth. */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
     TObjectPtr<UStaticMeshComponent> LiquidShell;
+    /** Sunlit and shaded haze below a broken deck, up to the first opaque surface. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
+    TObjectPtr<UStaticMeshComponent> Shafts;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenClouds")
     TObjectPtr<UProceduralMeshComponent> Streaks;
 
@@ -248,6 +307,15 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> VolumeMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> RainMaterial;
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LiquidMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamMaterial;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ShaftMaterial;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> SunFieldTexture;
+    bool bBroken = false;
+    bool bLightFunctions = true;
+    bool bSunBorrowed = false;
+    UPROPERTY(Transient) FOpenCloudsSunState SunState;
+    float MeanBeam = 1;
+    FVector4 MeanKey = FVector4(0,0,0,0);
     double DropSeconds = 0;
     UPROPERTY(Transient) TArray<FOpenCloudsRainView> SplitRain;
     TMap<TWeakObjectPtr<APlayerController>,double> PlayerExposure;
@@ -259,6 +327,11 @@ private:
     FVector Observer() const;
     bool TraceRoof(FVector PositionCm, FVector DropVelocity, AActor* IgnoreActor) const;
     void UpdateWeather();
+    double SunWindowCm() const;
+    void ConfigureBroken();
+    bool RefreshMeanBeam(const OpenClouds::Frame& Frame);
+    static FLinearColor PortableSun(const OpenClouds::Frame& Frame);
+    void UpdateBroken(const OpenClouds::Frame& Frame, const FVector& Eye);
     void UpdateLight(const OpenClouds::Frame& Frame, double Shade);
     void UpdateStreaks(const OpenClouds::Frame& Frame, const FVector& Eye);
     static void ConfigureSkyMesh(UPrimitiveComponent* Mesh);

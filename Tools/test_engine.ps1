@@ -18,7 +18,7 @@ if ($PathBenchmark) { $Additional+='-CloudPathBenchmark' }
 if ($LASTEXITCODE -or !(Test-Path -LiteralPath "$Folder/report/index.json")) { throw 'No successful automation report.' }
 $Report=Get-Content -LiteralPath "$Folder/report/index.json" -Raw | ConvertFrom-Json
 $Passed=@($Report.tests | Where-Object state -eq 'Success' | ForEach-Object fullTestPath)
-$Required='OpenClouds.Runtime.Optics','OpenClouds.Runtime.Weather','OpenClouds.Runtime.Renderers','OpenClouds.Runtime.EarthLight'
+$Required='OpenClouds.Runtime.Optics','OpenClouds.Runtime.Weather','OpenClouds.Runtime.Renderers','OpenClouds.Runtime.EarthLight','OpenClouds.Runtime.Broken'
 $Missing=@($Required | Where-Object { $_ -notin $Passed })
 if ($Report.failed -or $Report.notRun -or $Missing.Count -or
     !(Select-String -LiteralPath "$Folder/editor.log" -Quiet -SimpleMatch 'RHI D3D12 with Feature Level SM6 is supported') -or

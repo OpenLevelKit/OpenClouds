@@ -15,6 +15,8 @@ param(
     [switch]$FlightSequence,
     [switch]$FlightLap,
     [switch]$Grain,
+    [switch]$Broken,
+    [switch]$Beams,
     [switch]$Lumen,
     [switch]$Dense,
     [switch]$Near,
@@ -36,7 +38,7 @@ New-Item -ItemType Directory -Path $Folder | Out-Null
 $Render=@('-d3d12','-sm6','-rhivalidation','-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
 if ($Mode -eq 'Projection') { $Render+='-CloudProjection' }
 if ($Mode -eq 'MobilePreview') {
-    $Render=@('-d3d11','-FeatureLevelES31','-ini:Engine:[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=0,[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0,[SystemSettings]:r.ForceDebugViewModes=2,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
+    $Render=@('-d3d11','-FeatureLevelES31','-ini:Engine:[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=0,[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0,[/Script/Engine.RendererSettings]:r.Mobile.LightFunctionAtlas=1,[SystemSettings]:r.ForceDebugViewModes=2,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
 }
 if ($Holdout -and !($LightSweep -or $Grain)) { throw 'Holdout requires LightSweep or Grain.' }
 if ($Columns) {
@@ -46,7 +48,7 @@ if ($Columns) {
     Copy-Item -LiteralPath $InputFile.FullName -Destination "$Folder/columns.txt"
 }
 if ($LightSweep -or $Columns) { $Meter=$true }
-if ((@($Optics,$Meter,$Split,$Grain,$Flight,$FlightSequence,$FlightLap,$Sequence) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
+if ((@($Optics,$Meter,$Split,$Grain,$Flight,$FlightSequence,$FlightLap,$Sequence,$Broken,$Beams) | Where-Object {$_}).Count -gt 1) { throw 'Choose one capture set.' }
 if ($Quality -ne 'Balanced') { $Render+="-Cloud$Quality" }
 $Checks=@()
 $Commands=$null
@@ -93,6 +95,12 @@ if ($Dense) {
     if (!$Grain -or $Mode -eq 'Volume') { throw 'Dense requires Grain on a projected sky.' }
     $Render+='-CloudDense'
     $Checks+='--dense'
+}
+if ($Broken -or $Beams) {
+    # Views of a broken deck, or its light on a plane against the forecast query.
+    $Render+=if ($Beams) { '-CloudBeams' } else { '-CloudBroken' }
+    $Validator='check_broken.py'
+    if ($Beams) { $Checks+='--beams' }
 }
 if ($Grain) {
     $Render+='-CloudGrain'

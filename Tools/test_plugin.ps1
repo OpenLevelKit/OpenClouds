@@ -31,7 +31,7 @@ Invoke-CloudLabVerification {
              'Binaries/Win64/UnrealEditor-OpenCloudsEditor.dll',
              'Source/OpenClouds/Public/OpenCloudSky.h','Source/OpenClouds/Public/OpenCloudsForecast.h',
              'Source/OpenClouds/Public/OpenCloudsOptics.h','Source/OpenClouds/Public/OpenCloudOpticalTypes.h',
-             'Source/OpenClouds/Public/OpenCloudsScattering.h') {
+             'Source/OpenClouds/Public/OpenCloudsScattering.h','Source/OpenClouds/Public/OpenCloudsBroken.h') {
         if (!(Test-Path -LiteralPath "$Package/$File" -PathType Leaf)) { throw "Missing $File" }
     }
     $Assets=Get-ChildItem -LiteralPath "$InputRoot/Content" -Recurse -Filter *.uasset -File
