@@ -21,6 +21,7 @@ struct FOpticalTest
     double Phase = 2;
     bool bBank = false;
     bool bDistant = false;
+    bool bSun = false;
 };
 
 // Paired emissive targets in exactly the same pixels. Subtracting them removes
@@ -42,7 +43,8 @@ const FOpticalTest Cases[] =
     {TEXT("Long0"),    Preset::Clear,       1996,false,2,false,true},
     {TEXT("Long1"),    Preset::Clear,       1996,true,2,false,true},
     {TEXT("Shelf0"),   Preset::CoastalFog,  1996,false,2,false,true},
-    {TEXT("Shelf1"),   Preset::CoastalFog,  1996,true,2,false,true}
+    {TEXT("Shelf1"),   Preset::CoastalFog,  1996,true,2,false,true},
+    {TEXT("Sun"),      Preset::Clear,        2,false,2,false,false,true}
 };
 
 const FOpticalTest ProjectionCases[] =
@@ -121,7 +123,7 @@ void ACloudLabMode::CaptureRange()
         if (Test.bBank) Forecast.Liquid.FogBankRadiusMetres = 120;
         // A telephoto camera resolves the sky immediately around the
         // horizon. Use the far panels for shallow, long optical paths.
-        Camera->GetCameraComponent()->SetFieldOfView(Test.bDistant ? 1.5f : 82.f);
+        Camera->GetCameraComponent()->SetFieldOfView(Test.bDistant ? 1.5f : Test.bSun ? 4.f : 82.f);
         if (Test.bDistant)
         {
             // Moonlight keeps forward scatter and the bright target in range.
@@ -137,7 +139,15 @@ void ACloudLabMode::CaptureRange()
         const bool bSlant = Test.bBank && Test.Height>2;
         Camera->SetActorLocationAndRotation(FVector(0,0,Test.Height*100),FRotator(bSlant?-22.:0.,0,0));
         if (!Weather->SetForecast(Forecast,0)) UE_LOG(LogTemp,Fatal,TEXT("Invalid optical test."));
-        Targets(Camera,Test.bLight,!bPhase,Test.bDistant);
+        Targets(Camera,Test.bLight,!bPhase && !Test.bSun,Test.bDistant);
+        // Four stops down, the glow around the disc is far below white.
+        auto& Post = Camera->GetCameraComponent()->PostProcessSettings;
+        Post.bOverride_AutoExposureMethod = Post.bOverride_AutoExposureBias =
+            Post.bOverride_AutoExposureApplyPhysicalCameraExposure = Test.bSun;
+        Post.AutoExposureMethod = AEM_Manual;
+        Post.AutoExposureApplyPhysicalCameraExposure = false;
+        Post.AutoExposureBias = -4;
+        if (Test.bSun) Camera->SetActorRotation(Weather->SampleWeather(Camera->GetActorLocation()).SunDirection.Rotation());
         if (bPhase)
         {
             Camera->SetActorRotation(Weather->SampleWeather(Camera->GetActorLocation()).SunDirection.Rotation());

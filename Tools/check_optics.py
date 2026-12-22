@@ -1,5 +1,5 @@
 """Test recorded GPU transmission and scattering orientation with calibrated targets."""
-from math import exp, radians, sin, sqrt, tan
+from math import atan, degrees, exp, pi, radians, sin, sqrt, tan
 from pathlib import Path
 from statistics import mean
 import sys
@@ -110,6 +110,19 @@ def check_distant(folder, mode):
     require(not outside, f"{', '.join(outside)} transmission deviates near the horizon")
 
 
+def check_sun(folder):
+    # A 4 degree view of the drawn disc, four stops down. Find its half-power edge.
+    light = [(v / 255) ** 2.2 for v in frame(folder, "Sun").getchannel("G").getdata()]
+    peak = max(light)
+    glow = light[540*1920 + 960 + 300]  # 0.63 degrees from the centre.
+    require(peak > .2 and glow < .3 * peak, "No sun in a clear sky")
+    white = [i for i, v in enumerate(light) if v > .5 * peak]
+    size = 2 * degrees(atan(sqrt(len(white) / pi) * tan(radians(2)) / 960))
+    x, y = (mean(v) for v in ([i % 1920 for i in white], [i // 1920 for i in white]))
+    print(f"Sun diameter {size:.3f} degrees at {x:.0f}, {y:.0f}")
+    require(abs(size - .533) < .02 and abs(x - 959.5) < 3 and abs(y - 539.5) < 3, "Wrong size or place for the sun")
+
+
 def check(folder, mode):
     check_renderer((folder / "editor.log").read_text(encoding="utf8", errors="replace"), mode)
     clear = contrast(folder, "Clear")
@@ -123,6 +136,7 @@ def check(folder, mode):
         print(f"{name}  " + " ".join(f"{v:.3f}" for v in actual) + f"  max error {error:.3f}")
         errors.append(error)
     check_distant(folder, mode)
+    check_sun(folder)
     if mode == "Volume":
         a, b, c = [halo(folder, key) for key in ("Positive", "Isotropic", "Negative")]
         print(f"Sun halo, positive {a:.1f}, isotropic {b:.1f}, negative {c:.1f}")
