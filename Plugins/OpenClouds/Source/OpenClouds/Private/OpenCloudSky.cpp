@@ -323,13 +323,18 @@ void AOpenCloudSky::RefreshSky()
     const bool High = Quality==EOpenCloudsQuality::High;
     const bool Low = Quality==EOpenCloudsQuality::Economy;
     bBroken = Forecast.Broken.bEnabled && OpenClouds::AcceptsBrokenDeck(static_cast<OpenClouds::Preset>(Forecast.Preset));
+    bMarine = Forecast.Preset==EOpenCloudsPreset::MarineLayer;
     if (bNative)
     {
+        // A cloud shadow map stores one front and one mean density along each ray, so
+        // it fills the gaps between clouds and darkens everything behind the first one
+        // under a low sun. It serves an unbroken marine layer and a shallow broken deck.
+        // Other clouds march towards the light at every quality.
         VolumeMaterial = Instance(this,
             bBroken ? (Low ? TEXT("/OpenClouds/Native/M_BrokenBeer.M_BrokenBeer") :
                              TEXT("/OpenClouds/Native/M_BrokenVolume.M_BrokenVolume")) :
-            Low ? TEXT("/OpenClouds/Native/M_CloudBeer.M_CloudBeer") :
-                                             TEXT("/OpenClouds/Native/M_CloudVolume.M_CloudVolume"));
+            Low && bMarine ? TEXT("/OpenClouds/Native/M_CloudBeer.M_CloudBeer") :
+                             TEXT("/OpenClouds/Native/M_CloudVolume.M_CloudVolume"));
         Clouds->SetMaterial(VolumeMaterial);
         // A broken deck is thinner than one step of the default sky capture.
         const float Finer = bBroken ? 4.f : 1.f;

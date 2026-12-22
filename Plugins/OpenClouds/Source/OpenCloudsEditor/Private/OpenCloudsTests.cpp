@@ -342,6 +342,21 @@ bool FOpenCloudsRenderTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Cloud shader permutation"),Parent->GetUsageByFlag(MATUSAGE_VolumetricCloud));
         TestTrue(TEXT("Bounded streak field"),Sky->GetStreakBudget()<=8192);
     }
+    // Economy marches towards the light except in a marine layer. Weather can change either way.
+    const auto Volume = [&] { return Sky->Clouds->GetMaterial()->GetMaterial(); };
+    FOpenCloudsForecast Changing;
+    Changing.Preset = EOpenCloudsPreset::Cumulus;
+    TestTrue(TEXT("Balanced cumulus"),Sky->SetForecast(Changing) && Sky->SetRenderer(EOpenCloudsRenderer::Volume,EOpenCloudsQuality::Balanced));
+    const auto* Marched = Volume();
+    TestTrue(TEXT("Economy cumulus"),Sky->SetRenderer(EOpenCloudsRenderer::Volume,EOpenCloudsQuality::Economy));
+    TestTrue(TEXT("March cumulus at Economy"),Volume()==Marched);
+    Changing.Preset = EOpenCloudsPreset::MarineLayer;
+    TestTrue(TEXT("Marine at Economy"),Sky->SetForecast(Changing));
+    TestTrue(TEXT("Shadow map for the marine layer"),Volume()!=Marched);
+    Changing.Preset = EOpenCloudsPreset::Cumulonimbus;
+    TestTrue(TEXT("Storm at Economy"),Sky->SetForecast(Changing));
+    TestTrue(TEXT("March again after the marine layer"),Volume()==Marched);
+    TestTrue(TEXT("Back to High"),Sky->SetRenderer(EOpenCloudsRenderer::Volume,EOpenCloudsQuality::High));
     FOpenCloudsForecast Clear;
     Clear.Preset = EOpenCloudsPreset::Clear;
     TestTrue(TEXT("Clear preset"),Sky->SetForecast(Clear));

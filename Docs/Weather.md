@@ -94,7 +94,7 @@ Use the receiving area and actual elapsed hydrological time. Litres equal `rateM
 | Rain | Streaks plus a low participating medium | Streaks plus projected curtains |
 | Best view | Ground, aerial and cloud crossings | Outdoor scenes and distant cells |
 
-Automatic selects native on SM5 or higher where available. Wasm uses the projection. Select **Economy** for shadow maps in place of expensive volume shadow tracing. **Balanced** and **High** trace through the volume. High also enables per-sample atmospheric transmittance. Read [the measured costs](Performance.md).
+Automatic selects native on SM5 or higher where available. Wasm uses the projection. **Economy** takes the fewest samples through each cloud. It lights the marine layer and a broken deck from a shadow map and traces light through the others. **Balanced** and **High** trace light through all of them. High also enables per-sample atmospheric transmittance. Read [the measured costs](Performance.md).
 
 When integrating into an existing world, start with one atmosphere and lighting rig. Turning off **Manage Sun And Sky Light** hides the actor's lights. It still supplies its atmosphere on the native path. Drive your own light from the sampled sun direction and keep its atmospheric sun index consistent. Assign **Reflection Source** to use a fixed cube instead of live sky capture. A fixed cube retains its original image as lighting changes.
 

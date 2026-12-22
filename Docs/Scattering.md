@@ -54,15 +54,16 @@ A factor of one would be exact. We add 2% of the sun to both sides, so direction
 
 | View | Economy, sky | Economy, rims | Balanced, sky | Balanced, rims |
 | --- | ---: | ---: | ---: | ---: |
-| Cumulus | 0.99 | 0.93 | 1.01 | 0.93 |
-| Altocumulus | 0.94 | 0.89 | 0.97 | 0.93 |
-| Stratocumulus | 0.95 | 0.89 | 0.97 | 0.96 |
+| Cumulus | 1.00 | 0.90 | 1.01 | 0.92 |
+| Altocumulus | 0.96 | 0.94 | 0.97 | 0.93 |
+| Stratocumulus | 0.99 | 0.97 | 0.97 | 0.95 |
 | Broken deck, afternoon | 0.99 | 0.96 | 0.98 | 0.97 |
 | Broken deck, low sun | 0.99 | 0.83 | 0.96 | 0.94 |
-| Sunset | **0.79** | **0.57** | 1.09 | 0.86 |
-| Mature storm | 0.84 | 0.65 | 1.11 | 1.08 |
+| Sunset | 1.09 | 0.85 | 1.09 | 0.86 |
+| Mature storm | 1.12 | 1.04 | 1.11 | 1.08 |
+| Moonlight | 0.96 | 0.93 | 1.00 | 0.99 |
 
-**Economy loses much of the glow at sunset and in storms.** It lights clouds from a coarse shadow map, and the other settings march rays towards the sun. With marched rays its sunset rims rose to 0.85, about the same as Balanced. More view steps changed almost nothing. Use Balanced when a low sun matters. The projected sky uses the same lobes for its broken deck and for the edges of other clouds, with no step correction to make.
+**The named cloud types march towards the light at every quality.** Economy used to read a cloud shadow map, which left its sunset rims at 0.57 of High and its moonlit clouds flat. The map stores one front and one mean density along each ray, so it fills the gaps between clouds. A sharper map gave the same 0.57. Two to four light samples were too bright under a storm, so Economy takes five like Balanced and saves on view steps instead. The marine layer and the broken deck still read the map at Economy. The projected sky uses the same lobes for its broken deck and for the edges of other clouds, with no step correction to make.
 
 **Limits.** These are level, uniform layers under a black sky. The underside of a thick cloud is still too dark well away from the sun, and the side of a very thin one is too bright. The glare within 5° of the sun through thin cloud is left out of the fit. **Thin cloud still changes with step length.** Dividing the albedo also dims light that scattered once, which had no excess. Down to depth 0.5 the range is 5.59 with the correction and 3.02 without it, so thin bright edges near the sun fade at lower quality or farther away. Ice clouds use the same water fit. The marine deck keeps its own phase function and the settings its [Earth lighting](EarthLighting.md) was measured with.
 

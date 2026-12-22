@@ -133,9 +133,10 @@ void AOpenCloudSky::UpdateWeather()
     const auto S = Forecast.Settings(WeatherSeconds);
     OpenClouds::Frame F;
     if (!OpenClouds::Evaluate(S,WeatherSeconds,F)) return;
-    if (F.broken.active!=bBroken)
+    const bool Shadowed = Quality==EOpenCloudsQuality::Economy && bNative;
+    if (F.broken.active!=bBroken || (Shadowed && bMarine!=(Forecast.Preset==EOpenCloudsPreset::MarineLayer)))
     {
-        // Entering or leaving broken cloud selects other materials. The
+        // Entering or leaving broken cloud, or a marine layer at Economy, selects other materials. The
         // refresh evaluates the same instant again with those in place.
         RefreshSky();
         return;

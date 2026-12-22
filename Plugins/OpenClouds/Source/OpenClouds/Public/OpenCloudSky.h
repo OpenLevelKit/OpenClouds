@@ -314,6 +314,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ShaftMaterial;
     UPROPERTY(Transient) TObjectPtr<UTexture2D> SunFieldTexture;
     bool bBroken = false;
+    bool bMarine = false;
     bool bLightFunctions = true;
     bool bSunBorrowed = false;
     UPROPERTY(Transient) FOpenCloudsSunState SunState;
